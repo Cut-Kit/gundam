@@ -1,0 +1,1812 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gunpla Hangar | Tactical Support System</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;700;900&family=Rajdhani:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <!-- Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <!-- Markdown Parser -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        gundamBlue: '#2c52b3',
+                        gundamRed: '#fb2f38',
+                        gundamYellow: '#fff867',
+                        gundamDark: '#0f172a',
+                        gundamGray: '#444a5a',
+                        neonGreen: '#00ff41',
+                        zeonGreen: '#394e29',
+                        fedNavy: '#1a237e',
+                    },
+                    fontFamily: {
+                        orbitron: ['Orbitron', 'sans-serif'],
+                        rajdhani: ['Rajdhani', 'sans-serif'],
+                    },
+                    animation: {
+                        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        'scan': 'scan 4s linear infinite',
+                        'ping-slow': 'ping 2s cubic-bezier(0, 0, 0.2, 1) infinite',
+                        'radar-sweep': 'spin 4s linear infinite',
+                        'mono-eye': 'monoEye 3s infinite',
+                    },
+                    keyframes: {
+                        scan: {
+                            '0%': { transform: 'translateY(-100%)' },
+                            '100%': { transform: 'translateY(100%)' }
+                        },
+                        monoEye: {
+                            '0%, 100%': { transform: 'translateX(0)' },
+                            '25%': { transform: 'translateX(-20px)' },
+                            '75%': { transform: 'translateX(20px)' }
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #050505;
+            color: #e2e8f0;
+            overflow-x: hidden;
+            font-family: 'Rajdhani', sans-serif;
+        }
+
+        /* 3D Canvas Background */
+        #canvas-container {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: -1; opacity: 0.8; pointer-events: none;
+        }
+
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.9);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(44, 82, 179, 0.3);
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.3);
+        }
+
+        .hud-border {
+            position: relative;
+            clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+        }
+        .hud-border::before {
+            content: ''; position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+            border: 1px solid rgba(255, 255, 255, 0.1); z-index: -1;
+            clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+        }
+
+        /* Spec Table Styling */
+        .spec-table td {
+            padding: 0.5rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .spec-table tr:last-child td { border-bottom: none; }
+        .spec-label { color: #94a3b8; font-weight: 600; width: 40%; }
+        .spec-value { color: #e2e8f0; font-family: 'Orbitron', sans-serif; letter-spacing: 1px; }
+
+        /* Stats Table for History Page */
+        .history-table th {
+            text-align: left;
+            padding: 1rem;
+            background: rgba(44, 82, 179, 0.2);
+            border-bottom: 2px solid #2c52b3;
+            color: #fff867;
+            font-family: 'Orbitron', sans-serif;
+        }
+        .history-table td {
+            padding: 1rem;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+        }
+
+        /* Product Card Hover */
+        .product-card { transition: all 0.3s ease; }
+        .product-card:hover { transform: translateY(-5px); border-color: #2c52b3; }
+        
+        .tab-btn.active { 
+            color: #fff867; 
+            border-bottom: 2px solid #fff867; 
+        }
+
+        /* Hexagon Clip Path */
+        .hex-btn {
+            clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%);
+            transition: all 0.3s ease;
+        }
+        .hex-btn:hover {
+            transform: scale(1.1);
+        }
+
+        /* Haro Button */
+        .haro-btn {
+            box-shadow: 0 0 15px #00ff41;
+            animation: bounce 2s infinite;
+        }
+        @keyframes bounce {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-10px); }
+        }
+
+        /* Map Grid */
+        .tactical-grid {
+            background-image: 
+                linear-gradient(rgba(0, 255, 65, 0.1) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 255, 65, 0.1) 1px, transparent 1px);
+            background-size: 40px 40px;
+        }
+
+        /* Trans-Am Glitch & Glow */
+        .trans-am-glow {
+            box-shadow: 0 0 20px rgba(255, 0, 50, 0.6), inset 0 0 20px rgba(255, 0, 50, 0.4);
+            border: 1px solid #ff0033;
+            animation: pulse-red 2s infinite;
+        }
+        @keyframes pulse-red {
+            0%, 100% { box-shadow: 0 0 20px rgba(255, 0, 50, 0.6); }
+            50% { box-shadow: 0 0 40px rgba(255, 0, 50, 0.9); }
+        }
+
+        /* Warning Stripes Pattern */
+        .bg-warning-stripes {
+            background: repeating-linear-gradient(
+                45deg,
+                #1a1a1a,
+                #1a1a1a 10px,
+                #333300 10px,
+                #333300 20px
+            );
+        }
+
+        /* Blueprint Grid */
+        .bg-blueprint {
+            background-color: #0a192f;
+            background-image: linear-gradient(rgba(0, 255, 255, 0.1) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(0, 255, 255, 0.1) 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+        
+        /* Rank Card Gradient */
+        .rank-newtype {
+            background: linear-gradient(135deg, rgba(20,20,20,0.9), rgba(100,50,255,0.2));
+            border: 1px solid #a855f7;
+        }
+
+        /* Mono-Eye Loader */
+        .mono-eye-glow {
+            width: 60px; height: 60px;
+            background: radial-gradient(circle, #ff0055 20%, transparent 60%);
+            border-radius: 50%;
+            box-shadow: 0 0 20px #ff0055, 0 0 40px #ff0055;
+            animation: monoEye 4s ease-in-out infinite;
+        }
+        .radar-spinner {
+            width: 150px; height: 150px;
+            border-radius: 50%;
+            border: 2px solid rgba(0, 255, 65, 0.3);
+            border-top-color: #00ff41;
+            animation: spin 1.5s linear infinite;
+        }
+
+        /* Blueprint Slider */
+        .blueprint-container {
+            position: relative;
+            width: 100%;
+            overflow: hidden;
+            border: 1px solid #2c52b3;
+        }
+        .blueprint-img {
+            display: block;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        .blueprint-overlay {
+            position: absolute;
+            top: 0; left: 0; bottom: 0;
+            width: 50%; /* Initial pos */
+            overflow: hidden;
+            border-right: 2px solid #fff867;
+            background-color: #000; /* Fallback */
+        }
+        .filter-blueprint {
+            filter: grayscale(100%) invert(100%) sepia(100%) hue-rotate(180deg) saturate(300%);
+            opacity: 0.8;
+        }
+        .slider-control {
+            position: absolute;
+            top: 0; bottom: 0; left: 0; width: 100%;
+            opacity: 0; cursor: col-resize; z-index: 20;
+        }
+
+        /* Hexagon Grid */
+        .hex-grid {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1rem;
+            justify-content: center;
+        }
+        .hex-item {
+            width: 150px;
+            height: 170px;
+            clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+            background-color: #1f2937;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            position: relative;
+            transition: transform 0.3s;
+        }
+        .hex-item:hover { transform: scale(1.05); z-index: 10; }
+        .hex-content {
+            width: 100%; height: 100%; object-fit: cover;
+            opacity: 0.7; transition: opacity 0.3s;
+        }
+        .hex-item:hover .hex-content { opacity: 1; }
+
+        /* Hangar Bays */
+        .hangar-bay {
+            background: 
+                linear-gradient(rgba(0,0,0,0.7), rgba(0,0,0,0.7)),
+                repeating-linear-gradient(90deg, transparent, transparent 19px, #333 20px),
+                repeating-linear-gradient(transparent, transparent 19px, #333 20px);
+            background-size: cover, 20px 20px, 20px 20px;
+            border: 2px solid #444;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.4s;
+        }
+        .hangar-bay:hover {
+            border-color: #fff867;
+            box-shadow: 0 0 30px rgba(255, 248, 103, 0.2);
+        }
+        .hangar-light {
+            position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+            width: 80%; height: 5px; background: #fff867;
+            box-shadow: 0 0 10px #fff867; opacity: 0; transition: opacity 0.3s;
+        }
+        .hangar-bay:hover .hangar-light { opacity: 1; }
+
+        /* Cockpit HUD Overlay */
+        .cockpit-overlay {
+            position: absolute; inset: 0; pointer-events: none; z-index: 20;
+            background: 
+                radial-gradient(circle at center, transparent 60%, rgba(0,0,0,0.8) 100%),
+                linear-gradient(to bottom, rgba(0,255,65,0.05) 1px, transparent 1px);
+            background-size: 100% 100%, 100% 4px;
+        }
+        .hud-reticle {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 300px; height: 300px;
+            border: 1px solid rgba(0,255,65,0.3);
+            border-radius: 50%;
+        }
+        .hud-reticle::after {
+            content: ''; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 10px; height: 10px; background: rgba(255,0,0,0.5); border-radius: 50%;
+        }
+
+        /* Footer Specific Styles */
+        .footer-stripes {
+            height: 12px;
+            background: repeating-linear-gradient(
+                45deg,
+                #000,
+                #000 10px,
+                #333 10px,
+                #333 20px
+            );
+            border-top: 1px solid #00ff41;
+            border-bottom: 1px solid #00ff41;
+            box-shadow: 0 0 10px rgba(0, 255, 65, 0.2);
+        }
+        .booster-btn { transition: all 0.3s; }
+        .booster-btn:hover { transform: translateY(-5px); box-shadow: 0 10px 20px rgba(251, 47, 56, 0.4); }
+        .tech-input { background: rgba(0, 0, 0, 0.5); border: 1px solid #4b5563; font-family: monospace; clip-path: polygon(0 0, 100% 0, 95% 100%, 0% 100%); }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #2c52b3; border-radius: 4px; }
+    </style>
+</head>
+<body class="selection:bg-gundamRed selection:text-white min-h-screen flex flex-col bg-black font-rajdhani">
+
+    <!-- Loading Screen (System Booting) -->
+    <div id="loader" class="fixed inset-0 bg-black z-[100] flex flex-col items-center justify-center font-mono">
+        <div class="relative w-[300px] h-[300px] flex items-center justify-center">
+            <div class="radar-spinner absolute inset-0 m-auto"></div>
+            <!-- Zaku Mono-Eye -->
+            <div class="mono-eye-glow relative z-10"></div>
+            <div class="absolute w-full text-center bottom-[-50px] text-neonGreen text-xs space-y-1">
+                <div id="boot-text-1">Initializing OS...</div>
+                <div id="boot-text-2" class="hidden">Checking GN Drives...</div>
+                <div id="boot-text-3" class="hidden text-gundamYellow font-bold">SYSTEM GREEN. LAUNCH!</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3D Background Container -->
+    <div id="canvas-container"></div>
+
+    <!-- Navigation -->
+    <nav class="fixed w-full z-50 transition-all duration-300 bg-black/80 backdrop-blur-md border-b border-gray-800" id="navbar">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-20">
+                <div class="flex-shrink-0 flex items-center gap-3 cursor-pointer" onclick="renderView('home')">
+                    <i class="fa-solid fa-robot text-gundamYellow text-3xl"></i>
+                    <span class="font-orbitron font-bold text-2xl tracking-wider text-white">GUNPLA<span class="text-gundamRed">LAB</span></span>
+                </div>
+                <div class="hidden md:flex items-center">
+                    <div class="ml-10 flex items-baseline space-x-8">
+                        <button onclick="renderView('home')" class="hover:text-gundamYellow text-white px-3 py-2 rounded-md text-lg font-medium transition-colors">Base</button>
+                        <button onclick="renderView('history')" class="hover:text-gundamYellow text-gray-300 px-3 py-2 rounded-md text-lg font-medium transition-colors">History</button>
+                        <button onclick="renderView('catalog')" class="hover:text-gundamYellow text-gray-300 px-3 py-2 rounded-md text-lg font-medium transition-colors">Catalog</button>
+                        <button onclick="renderView('services')" class="hover:text-gundamYellow text-gray-300 px-3 py-2 rounded-md text-lg font-medium transition-colors">Facilities</button>
+                        <button onclick="renderView('news')" class="hover:text-gundamYellow text-gray-300 px-3 py-2 rounded-md text-lg font-medium transition-colors">Intel</button>
+                        <button onclick="renderView('supplies')" class="hover:text-gundamYellow text-gray-300 px-3 py-2 rounded-md text-lg font-medium transition-colors">Supplies</button>
+                        <button onclick="renderView('contact')" class="hover:text-gundamYellow text-gray-300 px-3 py-2 rounded-md text-lg font-medium transition-colors">Outpost</button>
+                    </div>
+                    <!-- Haro Toggle REMOVED as per user request -->
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- MAIN CONTENT AREA -->
+    <main id="app-content" class="pt-20 flex-grow">
+        <!-- Content injected via JS -->
+    </main>
+
+    <!-- SYSTEM CORE FOOTER -->
+    <footer class="mt-20 relative z-10 bg-black text-gray-400 font-mono text-sm border-t border-gray-800">
+        <!-- Warning Divider -->
+        <div class="footer-stripes w-full"></div>
+        
+        <div class="max-w-7xl mx-auto px-4 py-12">
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12">
+                <!-- Column 1: Base HQ -->
+                <div class="border border-gray-800 bg-gray-900/50 p-6 relative">
+                    <div class="absolute top-0 left-0 w-2 h-2 border-t border-l border-neonGreen"></div>
+                    <div class="absolute bottom-0 right-0 w-2 h-2 border-b border-r border-neonGreen"></div>
+                    <div class="flex items-center gap-2 mb-4 text-white">
+                        <i class="fa-solid fa-robot text-2xl"></i>
+                        <span class="font-orbitron font-bold text-lg">GUNPLALAB</span>
+                    </div>
+                    <div class="space-y-2">
+                        <p class="text-xs uppercase tracking-widest border-b border-gray-700 pb-2">Authorized Distributor</p>
+                        <div class="flex items-center gap-2 text-neonGreen">
+                            <div class="w-2 h-2 rounded-full bg-neonGreen animate-pulse"></div>
+                            <span>SYSTEM STATUS: ONLINE</span>
+                        </div>
+                        <div class="flex items-center gap-2 text-gundamYellow">
+                            <i class="fa-regular fa-clock"></i>
+                            <span id="footer-clock">00:00:00 GMT+7</span>
+                        </div>
+                    </div>
+                </div>
+                <!-- Column 2: Weapon Arsenal -->
+                <div>
+                    <h3 class="text-white font-orbitron font-bold mb-6 border-l-2 border-gundamRed pl-3">ARSENAL SHORTCUTS</h3>
+                    <ul class="space-y-3">
+                        <li class="hover:text-gundamBlue cursor-pointer transition flex items-center gap-2"><i class="fa-solid fa-caret-right text-xs"></i> HG / RG / MG / PG</li>
+                        <li class="hover:text-gundamRed cursor-pointer transition flex items-center gap-2 text-red-400"><i class="fa-solid fa-caret-right text-xs"></i> P-BANDAI [CLASSIFIED]</li>
+                        <li class="hover:text-gundamYellow cursor-pointer transition flex items-center gap-2"><i class="fa-solid fa-caret-right text-xs"></i> MAINTENANCE GEAR</li>
+                        <li class="hover:text-neonGreen cursor-pointer transition flex items-center gap-2"><i class="fa-solid fa-caret-right text-xs"></i> INCOMING SHIPMENTS</li>
+                    </ul>
+                </div>
+                <!-- Column 3: Military Protocols -->
+                <div>
+                    <h3 class="text-white font-orbitron font-bold mb-6 border-l-2 border-gundamYellow pl-3">MILITARY PROTOCOLS</h3>
+                    <ul class="space-y-3">
+                        <li class="hover:text-white cursor-pointer transition flex items-center gap-2"><i class="fa-solid fa-book-open text-xs"></i> RECRUITMENT GUIDE</li>
+                        <li class="hover:text-white cursor-pointer transition flex items-center gap-2"><i class="fa-solid fa-rotate-left text-xs"></i> RETURN MISSION</li>
+                        <li class="hover:text-white cursor-pointer transition flex items-center gap-2"><i class="fa-solid fa-shield-halved text-xs"></i> CLASSIFIED INFO PROTECTION</li>
+                        <li class="hover:text-white cursor-pointer transition flex items-center gap-2"><i class="fa-solid fa-truck-fast text-xs"></i> TRACK SUPPLY DROP</li>
+                    </ul>
+                </div>
+                <!-- Column 4: Intelligence Network -->
+                <div>
+                    <h3 class="text-white font-orbitron font-bold mb-6 border-l-2 border-neonGreen pl-3">INTELLIGENCE NETWORK</h3>
+                    <p class="text-xs mb-4 leading-relaxed">Subscribe to this frequency to receive encrypted alerts on Limited and P-Bandai releases.</p>
+                    <div class="flex">
+                        <input type="email" placeholder="ENTER FREQUENCY (EMAIL)" class="tech-input w-full px-3 py-2 text-white text-xs placeholder-gray-600 focus:placeholder-gray-400">
+                        <button class="bg-gray-800 border border-l-0 border-gray-600 text-neonGreen px-3 hover:bg-neonGreen hover:text-black transition">
+                            <i class="fa-solid fa-tower-broadcast"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <!-- Bottom Bar -->
+            <div class="mt-16 pt-8 border-t border-gray-800 flex flex-col md:flex-row justify-between items-center gap-4 text-xs">
+                <div class="text-gray-500">
+                    <div>&copy; 2024 GUNPLA LAB.</div>
+                    <div class="text-[10px] mt-1">POWERED BY <span class="text-gundamYellow font-bold">ANAHEIM ELECTRONICS</span></div>
+                </div>
+                <div class="flex gap-4 grayscale opacity-50 hover:grayscale-0 hover:opacity-100 transition-all duration-500">
+                    <i class="fa-brands fa-cc-visa text-2xl"></i>
+                    <i class="fa-brands fa-cc-mastercard text-2xl"></i>
+                    <i class="fa-brands fa-cc-apple-pay text-2xl"></i>
+                </div>
+                <div class="text-right">
+                    <div class="font-orbitron text-gundamRed font-bold tracking-widest">SIEG ZEON.</div>
+                    <div class="text-[10px] text-gray-600 font-mono">SYSTEMS NOMINAL</div>
+                </div>
+            </div>
+        </div>
+        <!-- Booster Btn -->
+        <button onclick="window.scrollTo({top: 0, behavior: 'smooth'})" class="booster-btn fixed bottom-8 right-8 z-40 bg-gray-900 border border-gundamRed text-white w-12 h-12 flex items-center justify-center rounded-sm shadow-lg group">
+            <i class="fa-solid fa-shuttle-space -rotate-90 text-lg group-hover:text-gundamRed transition-colors"></i>
+        </button>
+    </footer>
+
+    <!-- AI COMMS PANEL -->
+    <div id="comms-panel" class="fixed bottom-0 right-0 w-full md:w-[450px] h-[600px] transform translate-y-[110%] transition-transform duration-500 ease-in-out z-50 p-4">
+        <div class="w-full h-full glass-panel flex flex-col rounded-t-lg md:rounded-lg overflow-hidden border-t-2 border-neonGreen shadow-[0_-5px_30px_rgba(0,0,0,0.8)]">
+            
+            <!-- Header -->
+            <div class="flex justify-between items-center p-4 bg-black/40 border-b border-gray-700">
+                <div class="flex items-center gap-2">
+                    <div class="w-2 h-2 bg-neonGreen rounded-full animate-pulse"></div>
+                    <h3 class="font-orbitron text-neonGreen font-bold tracking-wider">HARO-9000 LINK</h3>
+                </div>
+                <button onclick="toggleComms()" class="text-gray-400 hover:text-white"><i class="fa-solid fa-times text-xl"></i></button>
+            </div>
+
+            <!-- Content Area -->
+            <div id="ai-display" class="flex-1 overflow-y-auto p-4 space-y-4 font-mono text-sm">
+                <!-- Welcome Message -->
+                <div class="flex gap-3">
+                    <div class="w-8 h-8 rounded-full bg-neonGreen flex items-center justify-center border-2 border-black text-black shrink-0 font-bold text-xs relative">
+                         <div class="absolute top-2 flex gap-0.5"><div class="w-0.5 h-0.5 bg-black rounded-full"></div><div class="w-0.5 h-0.5 bg-black rounded-full"></div></div>
+                    </div>
+                    <div class="bg-gray-800/80 p-3 rounded-tr-lg rounded-br-lg rounded-bl-lg border-l-2 border-neonGreen text-gray-200">
+                        Hello! I am Haro! I can assist you with:
+                        <ul class="list-disc ml-4 mt-2">
+                            <li>Gunpla Technical Queries</li>
+                            <li>Battle Simulations</li>
+                            <li>Paint Scheme Generation</li>
+                            <li>Mission Briefings</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Quick Actions -->
+            <div class="px-4 py-2 flex gap-2 overflow-x-auto border-t border-gray-800 bg-black/20 no-scrollbar">
+                <button onclick="setMode('chat')" class="mode-btn active px-3 py-1 text-xs border border-gundamBlue text-gundamBlue" data-mode="chat"><i class="fa-solid fa-comments mr-1"></i> CHAT</button>
+                <button onclick="setMode('battle')" class="mode-btn px-3 py-1 text-xs border border-orange-500 text-orange-400" data-mode="battle"><i class="fa-solid fa-bolt mr-1"></i> BATTLE</button>
+                <button onclick="setMode('colors')" class="mode-btn px-3 py-1 text-xs border border-gundamRed text-gundamRed" data-mode="colors"><i class="fa-solid fa-palette mr-1"></i> PAINT ✨</button>
+                <button onclick="setMode('mission')" class="mode-btn px-3 py-1 text-xs border border-gundamYellow text-gundamYellow" data-mode="mission"><i class="fa-solid fa-crosshairs mr-1"></i> BRIEFING ✨</button>
+            </div>
+
+            <!-- Input Area -->
+            <div class="p-4 bg-black/40 border-t border-gray-700">
+                <form id="ai-form" class="flex gap-2" onsubmit="handleAISubmit(event)">
+                    <input type="text" id="ai-input" class="flex-1 bg-gray-900/80 border border-gray-600 text-white rounded px-3 py-2 focus:outline-none focus:border-neonGreen font-mono text-sm placeholder-gray-500" placeholder="Ask Haro..." autocomplete="off">
+                    <button type="submit" id="ai-submit-btn" class="bg-neonGreen/20 border border-neonGreen text-neonGreen px-4 rounded hover:bg-neonGreen hover:text-black transition-colors">
+                        <i class="fa-solid fa-paper-plane"></i>
+                    </button>
+                </form>
+                <div id="thinking-indicator" class="hidden mt-2 text-xs text-neonGreen font-mono flex items-center gap-2">
+                    <i class="fa-solid fa-circle-notch fa-spin"></i> PROCESSING DATA...
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- GLOBAL VARIABLES (SINGLE DECLARATION) ---
+        const apiKey = ""; // API Key injected by environment
+        let currentMode = 'chat';
+        
+        // --- MOCK DATABASE ---
+        const products = [
+            { id: 'hg-aerial', name: 'HG 1/144 Gundam Aerial', grade: 'HG', category: 'Witch From Mercury', price: 1430, origin: 'Japan', info: { code: '5063344', height: '13cm', weight: '200g', material: 'PS, ABS' }, characteristics: { difficulty: 'Beginner', age: '8+', glue: 'Snap-fit', paint: 'Pre-colored' }, description: 'The protagonist unit from Mobile Suit Gundam: The Witch from Mercury.', reviews: [{ user: 'Suletta', rating: 5, comment: 'Moves perfectly!' }] },
+            { id: 'hg-calibarn', name: 'HG 1/144 Gundam Calibarn', grade: 'HG', category: 'Witch From Mercury', price: 2200, origin: 'Japan', info: { code: '5065421', height: '13.5cm', weight: '220g', material: 'PS' }, characteristics: { difficulty: 'Intermediate', age: '8+', glue: 'Snap-fit', paint: 'Stickers' }, description: 'The Monster mobile suit.', reviews: [] },
+            { id: 'rg-nu', name: 'RG 1/144 Nu Gundam', grade: 'RG', category: 'Chars Counterattack', price: 4620, origin: 'Japan', info: { code: '5057842', height: '15cm', weight: '350g', material: 'PS, ABS' }, characteristics: { difficulty: 'Advanced', age: '15+', glue: 'Snap-fit', paint: 'No' }, description: 'Considered one of the best kits ever made.', reviews: [] },
+            { id: 'mg-barbatos', name: 'MG 1/100 Gundam Barbatos', grade: 'MG', category: 'IBO', price: 4950, origin: 'Japan', info: { code: '5058222', height: '18cm', weight: '500g', material: 'PS, ABS' }, characteristics: { difficulty: 'Intermediate', age: '15+', glue: 'Snap-fit', paint: 'Optional' }, description: 'Features a fully replicable Gundam Frame.', reviews: [] },
+            { id: 'pg-unleashed', name: 'PG Unleashed RX-78-2', grade: 'PG', category: 'Mobile Suit Gundam', price: 27500, origin: 'Japan', info: { code: '5060919', height: '30cm', weight: '1.2kg', material: 'PS, ABS' }, characteristics: { difficulty: 'Expert', age: '15+', glue: 'Snap-fit', paint: 'No' }, description: 'The culmination of 40 years of Gunpla.', reviews: [] }
+        ];
+
+        // --- LOADING SCREEN LOGIC ---
+        document.addEventListener('DOMContentLoaded', () => {
+            const t1 = document.getElementById('boot-text-1');
+            const t2 = document.getElementById('boot-text-2');
+            const t3 = document.getElementById('boot-text-3');
+            const loader = document.getElementById('loader');
+
+            setTimeout(() => { t1.classList.add('hidden'); t2.classList.remove('hidden'); }, 1000);
+            setTimeout(() => { t2.classList.add('hidden'); t3.classList.remove('hidden'); }, 2000);
+            setTimeout(() => { 
+                loader.style.opacity = '0';
+                loader.style.transition = 'opacity 0.5s';
+                setTimeout(() => loader.remove(), 500);
+            }, 3000);
+        });
+
+        // --- AI LOGIC (GEMINI) ---
+        function toggleComms() {
+            const panel = document.getElementById('comms-panel');
+            const isOpen = panel.classList.contains('translate-y-0');
+            
+            if (isOpen) {
+                panel.classList.remove('translate-y-0');
+                panel.classList.add('translate-y-[110%]');
+            } else {
+                panel.classList.remove('translate-y-[110%]');
+                panel.classList.add('translate-y-0');
+                setTimeout(() => document.getElementById('ai-input').focus(), 500);
+            }
+        }
+
+        function setMode(mode) {
+            currentMode = mode;
+            // Update buttons
+            document.querySelectorAll('.mode-btn').forEach(btn => {
+                btn.classList.remove('active', 'bg-gundamBlue', 'bg-orange-500', 'bg-gundamRed', 'bg-gundamYellow');
+            });
+            const activeBtn = document.querySelector(`.mode-btn[data-mode="${mode}"]`);
+            if (activeBtn) activeBtn.classList.add('active');
+            
+            if (mode === 'chat' && activeBtn) activeBtn.classList.add('bg-gundamBlue');
+            if (mode === 'battle' && activeBtn) activeBtn.classList.add('bg-orange-500');
+            if (mode === 'colors' && activeBtn) activeBtn.classList.add('bg-gundamRed');
+            if (mode === 'mission' && activeBtn) activeBtn.classList.add('bg-gundamYellow');
+
+            // Update Placeholder
+            const input = document.getElementById('ai-input');
+            if(mode === 'chat') input.placeholder = "Ask about sanding, painting, or tools...";
+            if(mode === 'battle') input.placeholder = "Enter two MS to compare (e.g. God vs Epyon)...";
+            if(mode === 'colors') input.placeholder = "Enter a theme (e.g. 'Cyberpunk', 'Desert')...";
+            if(mode === 'mission') input.placeholder = "Enter Mobile Suit for sortie...";
+
+            addSystemMessage(`Switched to ${mode.toUpperCase()} mode.`);
+        }
+
+        function addSystemMessage(text) {
+            const display = document.getElementById('ai-display');
+            const div = document.createElement('div');
+            div.className = "flex gap-3 animate-pulse mt-2";
+            div.innerHTML = `
+                <div class="w-8 h-8 rounded-full bg-neonGreen flex items-center justify-center border-2 border-black text-black shrink-0 font-bold text-xs relative">
+                     <div class="absolute top-2 flex gap-0.5"><div class="w-0.5 h-0.5 bg-black rounded-full"></div><div class="w-0.5 h-0.5 bg-black rounded-full"></div></div>
+                </div>
+                <div class="bg-gray-800/80 p-3 rounded-tr-lg rounded-br-lg rounded-bl-lg border-l-2 border-neonGreen text-gray-200 text-sm">
+                    ${text}
+                </div>
+            `;
+            display.appendChild(div);
+            display.scrollTop = display.scrollHeight;
+        }
+
+        function addUserMessage(text) {
+            const display = document.getElementById('ai-display');
+            const div = document.createElement('div');
+            div.className = "flex gap-3 justify-end mt-2";
+            div.innerHTML = `
+                <div class="bg-gundamBlue/40 p-3 rounded-tl-lg rounded-bl-lg rounded-br-lg border-r-2 border-gundamBlue text-white text-sm">
+                    ${text}
+                </div>
+                <div class="w-8 h-8 rounded-full bg-gundamBlue/20 flex items-center justify-center border border-gundamBlue text-gundamBlue shrink-0">
+                    <i class="fa-solid fa-user"></i>
+                </div>
+            `;
+            display.appendChild(div);
+            display.scrollTop = display.scrollHeight;
+        }
+
+        async function handleAISubmit(e) {
+            e.preventDefault();
+            const input = document.getElementById('ai-input');
+            const text = input.value.trim();
+            if (!text) return;
+
+            addUserMessage(text);
+            input.value = '';
+            document.getElementById('thinking-indicator').classList.remove('hidden');
+
+            try {
+                if (currentMode === 'chat') await runChat(text);
+                if (currentMode === 'battle') await runBattleSim(text);
+                if (currentMode === 'colors') await runColorGen(text);
+                if (currentMode === 'mission') await runMissionBriefing(text);
+            } catch (err) {
+                console.error(err);
+                addSystemMessage("Error: Comms Link Unstable. Retrying connection...");
+            } finally {
+                document.getElementById('thinking-indicator').classList.add('hidden');
+            }
+        }
+
+        async function callGemini(prompt, systemInstruction = "", responseFormat = "text/plain") {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+            
+            const payload = {
+                contents: [{ parts: [{ text: prompt }] }],
+                systemInstruction: { parts: [{ text: systemInstruction }] }
+            };
+
+            if (responseFormat === "application/json") {
+                payload.generationConfig = { responseMimeType: "application/json" };
+            }
+
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            if (!response.ok) throw new Error("API Request Failed");
+            return await response.json();
+        }
+
+        async function runChat(text) {
+            const systemPrompt = "You are Haro-9000, a Gundam mechanics expert. Answer questions about Gunpla grades, lore, painting, and assembly. Keep answers concise and helpful.";
+            const data = await callGemini(text, systemPrompt);
+            const reply = data.candidates?.[0]?.content?.parts?.[0]?.text || "No Data.";
+            
+            const display = document.getElementById('ai-display');
+            const div = document.createElement('div');
+            div.className = "flex gap-3 mt-2";
+            div.innerHTML = `
+                <div class="w-8 h-8 rounded-full bg-neonGreen flex items-center justify-center border-2 border-black text-black shrink-0 font-bold text-xs relative">
+                     <div class="absolute top-2 flex gap-0.5"><div class="w-0.5 h-0.5 bg-black rounded-full"></div><div class="w-0.5 h-0.5 bg-black rounded-full"></div></div>
+                </div>
+                <div class="bg-gray-800/80 p-3 rounded-tr-lg rounded-br-lg rounded-bl-lg border-l-2 border-neonGreen text-gray-200 text-sm chat-content">
+                    ${marked.parse(reply)}
+                </div>
+            `;
+            display.appendChild(div);
+            display.scrollTop = display.scrollHeight;
+        }
+
+        async function runBattleSim(text) {
+            const systemPrompt = "You are a Combat Simulator AI. Compare two Mobile Suits. Analyze specs, pilot skill (if implied), and weapons. Output a dramatic battle log summary and declare a winner.";
+            const data = await callGemini(text, systemPrompt);
+            const reply = data.candidates?.[0]?.content?.parts?.[0]?.text || "Simulation Failed.";
+            
+            const display = document.getElementById('ai-display');
+            const div = document.createElement('div');
+            div.className = "flex gap-3 mt-2";
+            div.innerHTML = `
+                <div class="w-8 h-8 rounded-full bg-orange-500/20 flex items-center justify-center border border-orange-500 text-orange-500 shrink-0"><i class="fa-solid fa-bolt"></i></div>
+                <div class="bg-gray-800/80 p-3 rounded-tr-lg rounded-br-lg rounded-bl-lg border-l-2 border-orange-500 text-gray-200 text-sm">
+                    ${marked.parse(reply)}
+                </div>
+            `;
+            display.appendChild(div);
+            display.scrollTop = display.scrollHeight;
+        }
+
+        async function runColorGen(text) {
+            const systemPrompt = "You are a Paint Scheme AI. Return a JSON object with 5 hex codes based on the user's theme. Format: { \"colors\": [\"#hex1\", \"#hex2\", \"#hex3\", \"#hex4\", \"#hex5\"] }";
+            const data = await callGemini(text, systemPrompt, "application/json");
+            const jsonText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+            const parsed = JSON.parse(jsonText);
+            const colors = parsed.colors || [];
+
+            const display = document.getElementById('ai-display');
+            const div = document.createElement('div');
+            div.className = "flex gap-3 mt-2";
+            
+            let colorHtml = `<div class="flex gap-1 mt-2 h-8 w-full">`;
+            colors.forEach(c => {
+                colorHtml += `<div class="flex-1 h-full" style="background-color: ${c};" title="${c}"></div>`;
+            });
+            colorHtml += `</div><div class="flex justify-between text-[10px] font-mono text-gray-400 mt-1">${colors.map(c => `<span>${c}</span>`).join('')}</div>`;
+
+            div.innerHTML = `
+                <div class="w-8 h-8 rounded-full bg-gundamRed/20 flex items-center justify-center border border-gundamRed text-gundamRed shrink-0"><i class="fa-solid fa-palette"></i></div>
+                <div class="bg-gray-800/80 p-3 rounded-tr-lg rounded-br-lg rounded-bl-lg border-l-2 border-gundamRed text-gray-200 text-sm w-full">
+                    <p class="text-xs text-gundamRed font-bold mb-1">THEME ANALYSIS: ${text}</p>
+                    ${colorHtml}
+                </div>
+            `;
+            display.appendChild(div);
+            display.scrollTop = display.scrollHeight;
+        }
+
+        async function runMissionBriefing(text) {
+            const systemPrompt = "You are a Tactical Commander. Generate a short mission briefing for a pilot sortieing in the Mobile Suit provided by the user. Include Mission Objective, Terrain, and Enemy Forces.";
+            const data = await callGemini(text, systemPrompt);
+            const reply = data.candidates?.[0]?.content?.parts?.[0]?.text || "Briefing Failed.";
+
+            const display = document.getElementById('ai-display');
+            const div = document.createElement('div');
+            div.className = "flex gap-3 mt-2";
+            div.innerHTML = `
+                <div class="w-8 h-8 rounded-full bg-gundamYellow/20 flex items-center justify-center border border-gundamYellow text-gundamYellow shrink-0"><i class="fa-solid fa-crosshairs"></i></div>
+                <div class="bg-gray-800/80 p-3 rounded-tr-lg rounded-br-lg rounded-bl-lg border-l-2 border-gundamYellow text-gray-200 text-sm">
+                    ${marked.parse(reply)}
+                </div>
+            `;
+            display.appendChild(div);
+            display.scrollTop = display.scrollHeight;
+        }
+
+        // --- BLUEPRINT SLIDER LOGIC (Restored) ---
+        function initBlueprintSlider() {
+            const slider = document.querySelector('.slider-control');
+            if(slider) updateSlider(50);
+        }
+
+        function updateSlider(val) {
+            const overlay = document.getElementById('blueprint-overlay');
+            const line = document.getElementById('slider-line');
+            if(overlay && line) {
+                overlay.style.width = val + "%";
+                line.style.left = val + "%";
+            }
+        }
+
+        // --- APP STATE MANAGEMENT ---
+        function renderView(viewName, params = null) {
+            const content = document.getElementById('app-content');
+            window.scrollTo(0, 0);
+            
+            if (viewName === 'home') {
+                content.innerHTML = getHomeTemplate();
+                setTimeout(initBlueprintSlider, 100);
+            } else if (viewName === 'history') {
+                content.innerHTML = getHistoryTemplate();
+            } else if (viewName === 'catalog') {
+                const gradeFilter = params;
+                const filteredProducts = gradeFilter ? products.filter(p => p.grade === gradeFilter) : products;
+                content.innerHTML = getCatalogTemplate(filteredProducts, gradeFilter);
+            } else if (viewName === 'product') {
+                const product = products.find(p => p.id === params);
+                if (product) content.innerHTML = getProductDetailTemplate(product);
+            } else if (viewName === 'news') {
+                content.innerHTML = getNewsTemplate();
+            } else if (viewName === 'supplies') {
+                content.innerHTML = getSuppliesTemplate();
+            } else if (viewName === 'contact') {
+                content.innerHTML = getContactTemplate();
+            } else if (viewName === 'services') {
+                content.innerHTML = getServicesTemplate();
+            }
+        }
+
+        // --- TEMPLATES ---
+        function getHomeTemplate() {
+            return `
+            <section class="relative h-screen flex items-center justify-center overflow-hidden">
+                <!-- Video Background -->
+                <video autoplay loop muted playsinline class="absolute inset-0 w-full h-full object-cover z-0" style="transform: scale(1.15)">
+                    <source src="clipsave.net-_Share_Video_3D_chi_ti_t_v_vi_c_v_n_chuy_n_RX_93_v_GUNDAM_t_i_nh_m_y_Anaheim_._Ngo_i_ra_c_n_th_m_vi_c_th_nghi_m_kh_i_ng_GUNDAM_si_u_ng_u_m_i_c_c_b_n_xem_qua_Source_0079_titangunplashop_titanhobbystore_.mp4" type="video/mp4">
+                    Your browser does not support the video tag.
+                </video>
+                <!-- Overlay to darken video -->
+                <div class="absolute inset-0 bg-black/60 z-10"></div>
+
+                <div class="cockpit-overlay z-20">
+                    <div class="hud-reticle animate-[spin_20s_linear_infinite]"></div>
+                    <div class="absolute left-10 top-1/2 -translate-y-1/2 w-2 h-64 bg-gradient-to-b from-transparent via-neonGreen to-transparent opacity-50 hidden md:block"></div>
+                    <div class="absolute right-10 top-1/2 -translate-y-1/2 w-2 h-64 bg-gradient-to-b from-transparent via-neonGreen to-transparent opacity-50 hidden md:block"></div>
+                    <div class="absolute bottom-0 left-0 w-full h-24 bg-gradient-to-t from-black to-transparent"></div>
+                </div>
+                <div class="text-center z-30 px-4 relative">
+                    <div class="inline-block border border-gundamYellow/50 px-4 py-1 rounded-full mb-6 bg-black/60 backdrop-blur-sm animate-pulse">
+                        <span class="text-gundamYellow font-mono text-sm tracking-widest">SYSTEM ONLINE // COMBAT READY</span>
+                    </div>
+                    <h1 class="font-orbitron text-5xl md:text-8xl font-black text-white mb-6 tracking-tighter glowing-text">
+                        AWAKEN THE <br> <span class="text-transparent bg-clip-text bg-gradient-to-r from-gundamBlue via-white to-gundamRed">BUILDER IN YOU</span>
+                    </h1>
+                    <button onclick="document.getElementById('hangar').scrollIntoView({behavior: 'smooth'})" class="mt-8 px-10 py-4 bg-neonGreen/20 border border-neonGreen text-neonGreen font-orbitron font-bold text-xl tracking-widest hover:bg-neonGreen hover:text-black transition-all duration-300 clip-path-polygon">
+                        [ START MISSION ]
+                    </button>
+                </div>
+            </section>
+            
+            <section id="hangar" class="max-w-7xl mx-auto px-4 py-24">
+                <h2 class="font-orbitron text-4xl font-bold text-white mb-12 border-b border-gray-800 pb-4"><i class="fa-solid fa-warehouse mr-3 text-gray-500"></i>MOBILE SUIT HANGAR</h2>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6 h-[500px]">
+                    <div class="hangar-bay flex flex-col justify-end p-6 group cursor-pointer" onclick="renderView('catalog', 'HG')">
+                        <div class="hangar-light"></div>
+                        <div class="absolute inset-0 bg-gradient-to-t from-black via-transparent to-transparent"></div>
+                        <h3 class="font-orbitron text-6xl font-bold text-white/10 group-hover:text-white/30 transition-colors absolute top-4 left-4">01</h3>
+                        <div class="relative z-10">
+                            <div class="text-gundamBlue font-mono text-xs mb-1 group-hover:animate-pulse">STATUS: READY</div>
+                            <h3 class="font-orbitron text-4xl text-white font-bold mb-2">HG</h3>
+                            <div class="h-1 w-12 bg-gundamBlue group-hover:w-full transition-all duration-500"></div>
+                            <p class="text-gray-400 text-xs mt-2 opacity-0 group-hover:opacity-100 transition-opacity">DEPLOY HIGH GRADE UNIT</p>
+                        </div>
+                    </div>
+                    <div class="hangar-bay flex flex-col justify-end p-6 group cursor-pointer" onclick="renderView('catalog', 'MG')">
+                        <div class="hangar-light"></div>
+                        <div class="absolute inset-0 bg-gradient-to-t from-black via-transparent to-transparent"></div>
+                        <h3 class="font-orbitron text-6xl font-bold text-white/10 group-hover:text-white/30 transition-colors absolute top-4 left-4">02</h3>
+                        <div class="relative z-10">
+                            <div class="text-gundamYellow font-mono text-xs mb-1 group-hover:animate-pulse">STATUS: MAINTENANCE</div>
+                            <h3 class="font-orbitron text-4xl text-white font-bold mb-2">MG</h3>
+                            <div class="h-1 w-12 bg-gundamYellow group-hover:w-full transition-all duration-500"></div>
+                            <p class="text-gray-400 text-xs mt-2 opacity-0 group-hover:opacity-100 transition-opacity">DEPLOY MASTER GRADE UNIT</p>
+                        </div>
+                    </div>
+                    <div class="hangar-bay flex flex-col justify-end p-6 group cursor-pointer" onclick="renderView('catalog', 'PG')">
+                        <div class="hangar-light"></div>
+                        <div class="absolute inset-0 bg-gradient-to-t from-black via-transparent to-transparent"></div>
+                        <h3 class="font-orbitron text-6xl font-bold text-white/10 group-hover:text-white/30 transition-colors absolute top-4 left-4">03</h3>
+                        <div class="relative z-10">
+                            <div class="text-gundamRed font-mono text-xs mb-1 group-hover:animate-pulse">STATUS: CLASSIFIED</div>
+                            <h3 class="font-orbitron text-4xl text-white font-bold mb-2">PG</h3>
+                            <div class="h-1 w-12 bg-gundamRed group-hover:w-full transition-all duration-500"></div>
+                            <p class="text-gray-400 text-xs mt-2 opacity-0 group-hover:opacity-100 transition-opacity">DEPLOY PERFECT GRADE UNIT</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="bg-gray-900 border-y border-gray-700 py-16 overflow-hidden">
+                <div class="max-w-7xl mx-auto px-4">
+                    <div class="flex items-center justify-between mb-8">
+                        <h2 class="font-orbitron text-3xl text-white font-bold">SYSTEM DIAGNOSTICS: <span class="text-gundamBlue">MGEX STRIKE FREEDOM</span></h2>
+                        <div class="text-xs font-mono text-neonGreen animate-pulse">SCANNING...</div>
+                    </div>
+                    <div class="blueprint-container h-[500px] w-full rounded-lg relative group">
+                        <img src="https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEiiq4X_lV-2K-8P_XyX8qQZk9X0X8X8X8X8/s1600/MGEX-Strike-Freedom-Gundam-Review-2.jpg" 
+                             class="blueprint-img absolute inset-0 object-cover" alt="Real Model"
+                             onerror="this.src='https://placehold.co/1200x600/1a1a1a/FFF?text=REAL+MODEL+LOAD+ERROR'">
+                        <div class="blueprint-overlay" id="blueprint-overlay">
+                            <img src="https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEiiq4X_lV-2K-8P_XyX8qQZk9X0X8X8X8X8/s1600/MGEX-Strike-Freedom-Gundam-Review-2.jpg" 
+                                 class="blueprint-img filter-blueprint object-cover absolute top-0 left-0 w-[200%] max-w-none h-full" id="blueprint-inner-img" alt="Blueprint"
+                                 onerror="this.src='https://placehold.co/1200x600/003366/FFF?text=BLUEPRINT+LOAD+ERROR'">
+                        </div>
+                        <input type="range" min="0" max="100" value="50" class="slider-control" oninput="updateSlider(this.value)">
+                        <div class="absolute top-0 bottom-0 w-1 bg-fff867 pointer-events-none" style="left: 50%;" id="slider-line">
+                            <div class="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-8 h-8 bg-fff867 rounded-full flex items-center justify-center shadow-[0_0_15px_#fff867]">
+                                <i class="fa-solid fa-arrows-left-right text-black text-xs"></i>
+                            </div>
+                        </div>
+                    </div>
+                    <p class="text-center text-gray-500 font-mono text-xs mt-4">DRAG SLIDER TO INITIALIZE ARMOR PHASE SHIFT</p>
+                </div>
+            </section>
+
+            <section class="max-w-7xl mx-auto px-4 py-24">
+                <h2 class="font-orbitron text-4xl font-bold text-white mb-12 text-center">PILOT LOGS // BATTLE RECORDS</h2>
+                <div class="hex-grid">
+                    ${[1,2,3,4,5,6].map(i => `
+                    <div class="hex-item">
+                        <div class="absolute inset-0 bg-gray-800 flex items-center justify-center text-gray-600 font-orbitron font-bold text-2xl">LOG 0${i}</div>
+                        <img src="https://placehold.co/300x300/222/666?text=BUILD+${i}" class="hex-content" alt="Build ${i}">
+                    </div>
+                    `).join('')}
+                </div>
+            </section>
+            `;
+        }
+
+        function getHistoryTemplate() {
+            return `
+            <div class="max-w-7xl mx-auto px-4 py-12">
+                <!-- Part 1: Origin -->
+                <div class="mb-20">
+                    <h1 class="font-orbitron text-4xl md:text-6xl font-bold text-white mb-4 glowing-text">FROM TV SCREENS TO A <br><span class="text-gundamBlue">GUNPLA LEGEND</span></h1>
+                    <div class="flex flex-col lg:flex-row gap-12 mt-8">
+                        <div class="lg:w-1/2">
+                            <p class="text-xl text-gray-300 font-rajdhani leading-relaxed mb-6">
+                                <span class="text-gundamYellow font-bold">Gundam is not just a toy — it is a culture.</span> It began with the anime <em>Mobile Suit Gundam</em>, first broadcast in Japan in 1979, created by Yoshiyuki Tomino and Hajime Yatate from Sunrise Studio.
+                            </p>
+                            <p class="text-xl text-gray-300 font-rajdhani leading-relaxed mb-6">
+                                Just one year later, in July 1980, the very first Gundam model kit (now widely known as <strong class="text-white">Gunpla</strong> — Gundam Plastic Model) was officially released by BANDAI. Since then, Gunpla has become the best-selling model kit line in history, with over 700 million kits sold worldwide as of 2021. Today, the brand is fully owned by Bandai Namco Holdings Inc.
+                            </p>
+                        </div>
+                        <div class="lg:w-1/2 glass-panel p-6 hud-border">
+                            <h3 class="font-orbitron text-lg text-gundamYellow mb-4 border-b border-gray-700 pb-2">SYSTEM ARCHIVES: QUICK STATS</h3>
+                            <table class="w-full text-left history-table text-gray-300">
+                                <tr><th>Anime Release Year</th><td>1979</td></tr>
+                                <tr><th>Gunpla Release Year</th><td>1980</td></tr>
+                                <tr><th>Brand Owner</th><td>Bandai Namco (Japan)</td></tr>
+                                <tr><th>Estimated Sales</th><td>&gt; 700 million kits worldwide</td></tr>
+                                <tr><th>Main Materials</th><td>PS, ABS, PE (Safe & Durable)</td></tr>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Part 2: Product Ecosystem -->
+                <div class="mb-20">
+                    <div class="flex items-center gap-2 mb-8">
+                        <i class="fa-solid fa-layer-group text-gundamRed text-2xl"></i>
+                        <h2 class="font-orbitron text-3xl font-bold text-white">THE GUNPLA UNIVERSE</h2>
+                    </div>
+                    <p class="text-gray-400 mb-8 font-mono">At GunplaLab, we offer the full spectrum of Mobile Suit engineering.</p>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                        <div class="glass-panel p-6 border-t-4 border-pink-500 hover:bg-white/5 transition cursor-pointer" onclick="renderView('catalog')">
+                            <h3 class="font-orbitron text-2xl text-white mb-2">SD <span class="text-sm text-gray-400">SUPER DEFORMED</span></h3>
+                            <p class="text-gray-300">"Big head, small body" style. Cute, easy to assemble, budget-friendly. Perfect for beginners and kids.</p>
+                        </div>
+                        <div class="glass-panel p-6 border-t-4 border-gundamBlue hover:bg-white/5 transition cursor-pointer" onclick="renderView('catalog', 'HG')">
+                            <h3 class="font-orbitron text-2xl text-white mb-2">HG <span class="text-sm text-gray-400">HIGH GRADE (1/144)</span></h3>
+                            <p class="text-gray-300">The most popular line in the world. Good detail, ~13 cm tall, and the widest variety of designs.</p>
+                        </div>
+                        <div class="glass-panel p-6 border-t-4 border-gundamRed hover:bg-white/5 transition cursor-pointer" onclick="renderView('catalog', 'RG')">
+                            <h3 class="font-orbitron text-2xl text-white mb-2">RG <span class="text-sm text-gray-400">REAL GRADE (1/144)</span></h3>
+                            <p class="text-gray-300">Same size as HG but with extremely high detail and an inner frame. For builders who love precision.</p>
+                        </div>
+                        <div class="glass-panel p-6 border-t-4 border-gundamYellow hover:bg-white/5 transition cursor-pointer" onclick="renderView('catalog', 'MG')">
+                            <h3 class="font-orbitron text-2xl text-white mb-2">MG <span class="text-sm text-gray-400">MASTER GRADE (1/100)</span></h3>
+                            <p class="text-gray-300">Larger (~18 cm), advanced articulation, sharp details. Designed for serious hobbyists.</p>
+                        </div>
+                        <div class="glass-panel p-6 border-t-4 border-white hover:bg-white/5 transition cursor-pointer" onclick="renderView('catalog', 'PG')">
+                            <h3 class="font-orbitron text-2xl text-white mb-2">PG <span class="text-sm text-gray-400">PERFECT GRADE (1/60)</span></h3>
+                            <p class="text-gray-300">The pinnacle of Gunpla. Large models (~30 cm) with exceptional detail, often including LED systems. The “final boss” of any collection.</p>
+                        </div>
+                        <div class="glass-panel p-6 border-t-4 border-green-500 hover:bg-white/5 transition">
+                            <h3 class="font-orbitron text-2xl text-white mb-2">TOOLS <span class="text-sm text-gray-400">& ACCESSORIES</span></h3>
+                            <p class="text-gray-300">Nippers, hobby knives, panel line markers, paints, and topcoat. Essential gear for the perfect build.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Part 3: Mission & Vision -->
+                <div class="glass-panel p-10 hud-border text-center bg-gradient-to-b from-gundamDark to-black">
+                    <h2 class="font-orbitron text-4xl font-bold text-white mb-6">AWAKEN THE BUILDER WITHIN YOU</h2>
+                    <div class="max-w-3xl mx-auto text-lg text-gray-300 space-y-6">
+                        <p>
+                            At <span class="text-gundamYellow font-bold">GUNPLA LAB</span>, we don’t just sell plastic kits. We sell the satisfaction of clipping each part with your own hands, the patience required to clean nub marks, and the pride of completing a Mobile Suit that is uniquely yours.
+                        </p>
+                        <p>
+                            Whether you are a Newbie holding your first pair of nippers or a Pro Builder hunting for rare P-Bandai exclusives, we are committed to offering:
+                        </p>
+                    </div>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-8 mt-12">
+                        <div class="flex flex-col items-center">
+                            <div class="w-16 h-16 rounded-full bg-gundamBlue/20 flex items-center justify-center text-gundamBlue mb-4 border border-gundamBlue">
+                                <i class="fa-solid fa-check text-2xl"></i>
+                            </div>
+                            <h4 class="font-bold text-white mb-2">100% AUTHENTIC</h4>
+                            <p class="text-sm text-gray-400">Genuine Bandai products direct from Japan.</p>
+                        </div>
+                        <div class="flex flex-col items-center">
+                            <div class="w-16 h-16 rounded-full bg-gundamRed/20 flex items-center justify-center text-gundamRed mb-4 border border-gundamRed">
+                                <i class="fa-solid fa-bolt text-2xl"></i>
+                            </div>
+                            <h4 class="font-bold text-white mb-2">FASTEST UPDATES</h4>
+                            <p class="text-sm text-gray-400">New releases synced with Japan's schedule.</p>
+                        </div>
+                        <div class="flex flex-col items-center">
+                            <div class="w-16 h-16 rounded-full bg-gundamYellow/20 flex items-center justify-center text-gundamYellow mb-4 border border-gundamYellow">
+                                <i class="fa-solid fa-users text-2xl"></i>
+                            </div>
+                            <h4 class="font-bold text-white mb-2">BUILDER COMMUNITY</h4>
+                            <p class="text-sm text-gray-400">Share techniques, customization tips, and photos.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            `;
+        }
+
+        function getCatalogTemplate(items, filter) {
+            return `
+            <div class="max-w-7xl mx-auto px-4 py-12">
+                <div class="flex items-center gap-4 mb-8 text-sm text-gray-400 font-mono">
+                    <span class="cursor-pointer hover:text-white" onclick="renderView('home')">BASE</span>
+                    <i class="fa-solid fa-chevron-right text-xs"></i>
+                    <span class="text-gundamYellow">CATALOG</span>
+                    ${filter ? `<i class="fa-solid fa-chevron-right text-xs"></i> <span>${filter}</span>` : ''}
+                </div>
+
+                <div class="flex justify-between items-end mb-8 border-b border-gray-700 pb-4">
+                    <h2 class="font-orbitron text-4xl font-bold text-white">ARMORY CATALOG ${filter ? `// ${filter}` : ''}</h2>
+                    <span class="font-mono text-neonGreen text-sm">${items.length} UNITS FOUND</span>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
+                    ${items.map(p => `
+                        <div onclick="renderView('product', '${p.id}')" class="glass-panel product-card cursor-pointer hud-border group">
+                            <div class="relative h-64 bg-gray-900 overflow-hidden border-b border-gray-800">
+                                <!-- Placeholder Image Generator using Text if URL fails (simulated) -->
+                                <div class="w-full h-full flex items-center justify-center bg-gray-800 text-gray-600 font-orbitron text-4xl font-bold group-hover:scale-105 transition-transform duration-500">
+                                    ${p.grade}
+                                </div>
+                                <div class="absolute top-2 right-2 bg-black/70 px-2 py-1 text-xs font-mono text-white border border-gray-600">${p.category}</div>
+                            </div>
+                            <div class="p-5">
+                                <div class="flex justify-between items-start mb-2">
+                                    <h3 class="text-xl font-bold text-white font-rajdhani leading-tight">${p.name}</h3>
+                                </div>
+                                <div class="flex justify-between items-end mt-4">
+                                    <span class="text-gundamYellow font-orbitron text-lg">¥${p.price.toLocaleString()}</span>
+                                    <button class="text-xs border border-gundamBlue text-gundamBlue px-2 py-1 hover:bg-gundamBlue hover:text-white transition">INSPECT</button>
+                                </div>
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+            </div>
+            `;
+        }
+
+        function getProductDetailTemplate(p) {
+            // Generate Stars
+            const stars = (rating) => {
+                let html = '';
+                for(let i=0; i<5; i++) html += `<i class="fa-solid fa-star ${i < rating ? 'text-gundamYellow' : 'text-gray-700'} text-xs"></i>`;
+                return html;
+            };
+
+            return `
+            <div class="max-w-7xl mx-auto px-4 py-12">
+                <!-- Breadcrumbs -->
+                <div class="flex items-center gap-4 mb-8 text-sm text-gray-400 font-mono">
+                    <span class="cursor-pointer hover:text-white" onclick="renderView('home')">BASE</span>
+                    <i class="fa-solid fa-chevron-right text-xs"></i>
+                    <span class="cursor-pointer hover:text-white" onclick="renderView('catalog')">CATALOG</span>
+                    <i class="fa-solid fa-chevron-right text-xs"></i>
+                    <span class="cursor-pointer hover:text-white" onclick="renderView('catalog', '${p.grade}')">${p.grade}</span>
+                    <i class="fa-solid fa-chevron-right text-xs"></i>
+                    <span class="text-gundamYellow">${p.name}</span>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-12">
+                    <!-- Left: Visuals -->
+                    <div class="glass-panel p-2 hud-border">
+                        <div class="bg-gray-900 h-96 md:h-[500px] flex items-center justify-center border border-white/10 relative overflow-hidden group">
+                             <div class="font-orbitron text-9xl font-bold text-gray-800 select-none">${p.grade}</div>
+                             <div class="absolute bottom-4 left-4 bg-black/60 backdrop-blur px-3 py-1 border-l-2 border-gundamRed text-xs font-mono text-white">
+                                VISUAL SENSOR FEED
+                             </div>
+                        </div>
+                    </div>
+
+                    <!-- Right: Data -->
+                    <div>
+                        <div class="mb-2">
+                            <span class="text-gundamBlue font-bold font-orbitron text-xl tracking-wider">${p.grade} GRADE</span>
+                            <span class="text-gray-500 mx-2">|</span>
+                            <span class="text-gray-400 font-mono text-sm uppercase">${p.category}</span>
+                        </div>
+                        <h1 class="text-4xl md:text-5xl font-bold text-white font-orbitron mb-4 leading-tight">${p.name}</h1>
+                        
+                        <div class="flex items-center gap-4 mb-8">
+                            <span class="text-3xl text-gundamYellow font-orbitron">¥${p.price.toLocaleString()}</span>
+                            <div class="flex items-center gap-2 text-xs font-mono bg-gray-800 px-2 py-1 rounded text-gray-300">
+                                <i class="fa-solid fa-globe"></i> ${p.origin}
+                            </div>
+                        </div>
+
+                        <div class="flex gap-4 mb-10">
+                            <button class="flex-1 bg-gundamRed text-white font-bold py-3 px-6 hover:bg-red-600 transition hud-border font-orbitron tracking-wider">
+                                <i class="fa-solid fa-cart-plus mr-2"></i> ADD TO HANGAR
+                            </button>
+                            <button class="bg-transparent border border-gray-600 text-white p-3 hover:border-gundamBlue transition">
+                                <i class="fa-regular fa-heart"></i>
+                            </button>
+                        </div>
+
+                        <!-- Technical Specs Box -->
+                        <div class="glass-panel p-6 mb-8 border-l-4 border-gundamBlue">
+                            <h3 class="font-orbitron text-lg text-white mb-4 flex items-center gap-2">
+                                <i class="fa-solid fa-microchip text-gundamBlue"></i> TECHNICAL SPECIFICATIONS
+                            </h3>
+                            <table class="w-full text-sm spec-table">
+                                <tr>
+                                    <td class="spec-label">PRODUCT CODE</td>
+                                    <td class="spec-value">${p.info.code}</td>
+                                </tr>
+                                <tr>
+                                    <td class="spec-label">MANUFACTURER</td>
+                                    <td class="spec-value">${p.origin}</td>
+                                </tr>
+                                <tr>
+                                    <td class="spec-label">MODEL HEIGHT</td>
+                                    <td class="spec-value">${p.info.height}</td>
+                                </tr>
+                                <tr>
+                                    <td class="spec-label">WEIGHT</td>
+                                    <td class="spec-value">${p.info.weight}</td>
+                                </tr>
+                            </table>
+                        </div>
+
+                        <!-- Characteristics -->
+                        <div class="grid grid-cols-2 gap-4">
+                            <div class="bg-gray-900/50 p-3 border border-gray-700">
+                                <div class="text-xs text-gray-500 mb-1">DIFFICULTY LEVEL</div>
+                                <div class="text-white font-bold">${p.characteristics.difficulty}</div>
+                            </div>
+                            <div class="bg-gray-900/50 p-3 border border-gray-700">
+                                <div class="text-xs text-gray-500 mb-1">RECOMMENDED AGE</div>
+                                <div class="text-white font-bold">${p.characteristics.age}</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Bottom Tabs -->
+                <div class="mt-16">
+                    <div class="flex border-b border-gray-800 mb-6">
+                        <button class="tab-btn active px-6 py-3 text-lg font-bold transition-colors" onclick="switchTab('desc')">DESCRIPTION</button>
+                        <button class="tab-btn px-6 py-3 text-lg font-bold text-gray-500 hover:text-white transition-colors" onclick="switchTab('reviews')">PILOT REVIEWS</button>
+                    </div>
+
+                    <!-- Description Tab Content -->
+                    <div id="tab-desc" class="tab-content text-gray-300 leading-relaxed font-rajdhani text-lg max-w-4xl">
+                        <p class="mb-4">${p.description}</p>
+                        <div class="mt-4 p-4 bg-yellow-900/20 border border-yellow-700/50 text-yellow-200 text-sm">
+                            <i class="fa-solid fa-triangle-exclamation mr-2"></i> <strong>BUILDER NOTE:</strong> ${p.characteristics.glue}. ${p.characteristics.paint} painting required for 100% anime accuracy.
+                        </div>
+                    </div>
+
+                    <!-- Reviews Tab Content -->
+                    <div id="tab-reviews" class="tab-content hidden grid grid-cols-1 md:grid-cols-2 gap-6">
+                        ${p.reviews.map(r => `
+                            <div class="glass-panel p-4 border border-gray-700">
+                                <div class="flex justify-between items-center mb-2">
+                                    <span class="font-bold text-white">${r.user}</span>
+                                    <div class="flex">${stars(r.rating)}</div>
+                                </div>
+                                <p class="text-gray-400 text-sm">"${r.comment}"</p>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            </div>
+            `;
+        }
+
+        function getNewsTemplate() {
+            const newsItems = [
+                {
+                    type: 'BATTLE REPORT',
+                    date: '2025.12.05',
+                    title: 'RG Epyon Review: Best 1/144 Kit?',
+                    desc: 'Combat analysis of the Real Grade Epyon. Is this the pinnacle of 1/144 engineering?',
+                    tag: 'REVIEW',
+                    tagColor: 'bg-gundamBlue'
+                },
+                {
+                    type: 'MAINTENANCE BAY',
+                    date: '2025.12.03',
+                    title: 'Topcoat 101: Matte vs. Gloss',
+                    desc: 'Tactical guide: Which finish suits your Mobile Suit environment? Desert ops vs. Space parade.',
+                    tag: 'TUTORIAL',
+                    tagColor: 'bg-neonGreen text-black'
+                },
+                {
+                    type: 'PROTOTYPE REVEAL',
+                    date: '2025.11.28',
+                    title: 'P-Bandai Alert: MG F90 N-Type',
+                    desc: 'Priority Signal: Pre-orders open now for the Mission Pack N-Type. Secure your unit.',
+                    tag: 'PRE-ORDER',
+                    tagColor: 'bg-gundamRed'
+                },
+                {
+                    type: 'BATTLE REPORT',
+                    date: '2025.11.15',
+                    title: 'RG vs. HG: RX-78-2 Comparison',
+                    desc: 'System diagnostics comparison. Which Grandaddy Gundam offers better performance per cost?',
+                    tag: 'ANALYSIS',
+                    tagColor: 'bg-gundamYellow text-black'
+                },
+                {
+                    type: 'INCOMING DEPLOYMENT',
+                    date: '2025.11.10',
+                    title: 'New Shipment: Witch From Mercury',
+                    desc: 'Supply Drop confirmed. Aerial Rebuild and Calibarn units arriving at base dock.',
+                    tag: 'RESTOCK',
+                    tagColor: 'bg-purple-600'
+                }
+            ];
+
+            return `
+            <div class="max-w-7xl mx-auto px-4 py-12">
+                <!-- Header -->
+                <div class="mb-12 border-b-2 border-gray-800 pb-6 flex flex-col md:flex-row justify-between items-end">
+                    <div>
+                        <div class="flex items-center gap-3 mb-2">
+                            <i class="fa-solid fa-satellite-dish text-neonGreen animate-pulse"></i>
+                            <span class="text-neonGreen font-mono text-sm tracking-widest">SECURE CHANNEL // ENCRYPTED</span>
+                        </div>
+                        <h1 class="font-orbitron text-4xl md:text-6xl font-bold text-white glowing-text">INTELLIGENCE <span class="text-gundamRed">BUREAU</span></h1>
+                    </div>
+                    <div class="mt-4 md:mt-0 flex gap-2">
+                        <button class="bg-gray-800 border border-gray-600 px-4 py-2 text-xs font-mono text-gray-300 hover:border-neonGreen hover:text-white transition">ALL FEEDS</button>
+                        <button class="bg-gray-800 border border-gray-600 px-4 py-2 text-xs font-mono text-gray-300 hover:border-gundamRed hover:text-white transition">ALERTS</button>
+                    </div>
+                </div>
+
+                <!-- Sub-Categories (Mission Tabs) -->
+                <div class="grid grid-cols-2 md:grid-cols-5 gap-4 mb-12">
+                    <div class="glass-panel p-4 border border-gray-700 hover:border-neonGreen cursor-pointer group transition-all">
+                        <div class="text-neonGreen text-xl mb-2"><i class="fa-solid fa-box-open"></i></div>
+                        <div class="font-orbitron text-white text-sm font-bold group-hover:text-neonGreen">INCOMING</div>
+                        <div class="text-[10px] text-gray-500 font-mono">NEW ARRIVALS</div>
+                    </div>
+                    <div class="glass-panel p-4 border border-gray-700 hover:border-gundamRed cursor-pointer group transition-all">
+                        <div class="text-gundamRed text-xl mb-2"><i class="fa-solid fa-file-contract"></i></div>
+                        <div class="font-orbitron text-white text-sm font-bold group-hover:text-gundamRed">PROTOTYPES</div>
+                        <div class="text-[10px] text-gray-500 font-mono">ANNOUNCEMENTS</div>
+                    </div>
+                    <div class="glass-panel p-4 border border-gray-700 hover:border-gundamBlue cursor-pointer group transition-all">
+                        <div class="text-gundamBlue text-xl mb-2"><i class="fa-solid fa-screwdriver-wrench"></i></div>
+                        <div class="font-orbitron text-white text-sm font-bold group-hover:text-gundamBlue">MAINTENANCE</div>
+                        <div class="text-[10px] text-gray-500 font-mono">TUTORIALS</div>
+                    </div>
+                    <div class="glass-panel p-4 border border-gray-700 hover:border-gundamYellow cursor-pointer group transition-all">
+                        <div class="text-gundamYellow text-xl mb-2"><i class="fa-solid fa-magnifying-glass-chart"></i></div>
+                        <div class="font-orbitron text-white text-sm font-bold group-hover:text-gundamYellow">REPORTS</div>
+                        <div class="text-[10px] text-gray-500 font-mono">REVIEWS</div>
+                    </div>
+                    <div class="glass-panel p-4 border border-gray-700 hover:border-purple-500 cursor-pointer group transition-all">
+                        <div class="text-purple-500 text-xl mb-2"><i class="fa-solid fa-parachute-box"></i></div>
+                        <div class="font-orbitron text-white text-sm font-bold group-hover:text-purple-500">SUPPLY DROP</div>
+                        <div class="text-[10px] text-gray-500 font-mono">PROMOTIONS</div>
+                    </div>
+                </div>
+
+                <!-- News Grid -->
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                    
+                    <!-- Featured Article (Span 2 Cols on Large) -->
+                    <div class="lg:col-span-2 glass-panel relative group cursor-pointer border border-gray-700 hover:border-gundamRed transition-all overflow-hidden">
+                        <div class="absolute top-0 right-0 p-4 z-10">
+                            <span class="bg-gundamRed text-white px-3 py-1 font-orbitron text-xs font-bold border border-white/20">PRIORITY ALERT</span>
+                        </div>
+                        <div class="grid md:grid-cols-2 h-full">
+                            <div class="h-64 md:h-auto bg-gray-900 relative overflow-hidden">
+                                <!-- Tech Overlay Lines -->
+                                <div class="absolute inset-0 bg-[linear-gradient(45deg,transparent_25%,rgba(255,255,255,0.05)_50%,transparent_75%)] bg-[length:10px_10px]"></div>
+                                <div class="w-full h-full flex items-center justify-center text-gray-700 font-orbitron text-6xl font-bold group-hover:scale-105 transition-transform duration-700">MG</div>
+                            </div>
+                            <div class="p-8 flex flex-col justify-center relative">
+                                <div class="absolute top-0 left-0 w-full h-[1px] bg-gradient-to-r from-transparent via-gundamRed to-transparent opacity-50"></div>
+                                <div class="text-neonGreen font-mono text-sm mb-2">DATE: 2025.11.28</div>
+                                <h2 class="font-orbitron text-2xl md:text-3xl font-bold text-white mb-4 leading-tight group-hover:text-gundamRed transition-colors">P-BANDAI ALERT: MG F90 N-TYPE</h2>
+                                <p class="text-gray-400 mb-6 font-rajdhani">Mission Pack N-Type pre-orders are now live. This equipment set features the latest Newtype weaponry specifications. Limited units available for immediate deployment.</p>
+                                <button class="text-left text-gundamRed font-bold font-mono text-sm flex items-center gap-2 group-hover:gap-4 transition-all">
+                                    READ FULL BRIEFING <i class="fa-solid fa-chevron-right text-xs"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Standard News Cards -->
+                    ${newsItems.filter(n => !n.title.includes('F90')).map(item => `
+                        <div class="glass-panel relative group cursor-pointer border border-gray-700 hover:border-gundamYellow transition-all flex flex-col">
+                            <!-- Image Area placeholder -->
+                            <div class="relative h-48 bg-gray-900 overflow-hidden border-b border-gray-700">
+                                <div class="absolute inset-0 flex items-center justify-center text-gray-800 font-orbitron text-4xl group-hover:text-gray-700 transition-colors">
+                                    <i class="fa-solid fa-image"></i>
+                                </div>
+                                <!-- Mechanical corner accents -->
+                                <div class="absolute top-2 left-2 w-2 h-2 border-t-2 border-l-2 border-white/30"></div>
+                                <div class="absolute bottom-2 right-2 w-2 h-2 border-b-2 border-r-2 border-white/30"></div>
+                                
+                                <!-- Warning Decal Tag -->
+                                <div class="absolute top-3 left-0 ${item.tagColor} text-white font-bold text-[10px] px-3 py-1 clip-path-polygon shadow-lg">
+                                    ${item.tag}
+                                </div>
+                            </div>
+                            
+                            <!-- Content -->
+                            <div class="p-5 flex-grow flex flex-col">
+                                <div class="flex justify-between items-center mb-3 border-b border-gray-800 pb-2">
+                                    <span class="text-neonGreen font-mono text-xs"><i class="fa-regular fa-clock mr-1"></i> ${item.date}</span>
+                                    <span class="text-gray-500 font-mono text-[10px] uppercase tracking-wider">${item.type}</span>
+                                </div>
+                                <h3 class="font-orbitron text-white text-lg leading-tight mb-3 group-hover:text-gundamYellow transition-colors">${item.title}</h3>
+                                <p class="text-gray-400 text-sm font-rajdhani line-clamp-3 mb-4 flex-grow">${item.desc}</p>
+                                
+                                <div class="flex justify-end">
+                                    <span class="text-xs text-white border border-gray-600 px-2 py-1 hover:bg-white hover:text-black transition">ACCESS</span>
+                                </div>
+                            </div>
+                            
+                            <!-- Decor: Tech Corner -->
+                            <div class="absolute bottom-0 left-0 w-0 h-0 border-b-[10px] border-l-[10px] border-b-transparent border-l-gray-500"></div>
+                        </div>
+                    `).join('')}
+
+                </div>
+            </div>
+            `;
+        }
+
+        function getSuppliesTemplate() {
+            return `
+            <div class="max-w-7xl mx-auto px-4 py-12">
+                <!-- Header -->
+                <div class="mb-12 border-b-2 border-gray-800 pb-6">
+                    <div class="flex items-center gap-3 mb-2">
+                        <i class="fa-solid fa-boxes-packing text-gundamYellow animate-pulse"></i>
+                        <span class="text-gundamYellow font-mono text-sm tracking-widest">LOGISTICS SUPPORT // AUTHORIZED PERSONNEL ONLY</span>
+                    </div>
+                    <h1 class="font-orbitron text-4xl md:text-6xl font-bold text-white glowing-text">SUPPLY <span class="text-gundamBlue">DEPOT</span></h1>
+                </div>
+
+                <!-- 1. TRANS-AM HOUR (Flash Sale) -->
+                <div class="mb-16">
+                    <div class="trans-am-glow bg-black/80 p-8 rounded-lg relative overflow-hidden group">
+                        <!-- Background Glitch Effect -->
+                        <div class="absolute inset-0 bg-[linear-gradient(90deg,transparent_0%,rgba(255,0,0,0.1)_50%,transparent_100%)] w-[200%] animate-[scan_2s_linear_infinite] pointer-events-none"></div>
+                        
+                        <div class="flex flex-col md:flex-row justify-between items-center relative z-10">
+                            <div class="text-center md:text-left mb-6 md:mb-0">
+                                <h2 class="font-orbitron text-4xl md:text-5xl text-gundamRed font-black italic tracking-tighter mb-2" style="text-shadow: 0 0 10px red;">TRANS-AM HOUR</h2>
+                                <p class="text-red-200 font-mono text-sm max-w-xl">SYSTEM OVERDRIVE: Extreme discounts active. GN Particle output maxed. Speed is key, Pilot.</p>
+                            </div>
+                            <div class="flex flex-col items-center">
+                                <div class="text-gundamRed font-orbitron text-4xl font-bold mb-2 border-2 border-red-500 px-4 py-2 bg-black/50 rounded">01:59:42</div>
+                                <div class="text-red-400 text-xs font-mono tracking-widest animate-pulse">TIME UNTIL SYSTEM COOLDOWN</div>
+                            </div>
+                        </div>
+
+                        <!-- Product Slider (Mockup) -->
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mt-8">
+                            <div class="bg-red-900/20 border border-red-500/50 p-4 relative group/item cursor-pointer hover:bg-red-900/40 transition">
+                                <div class="absolute top-2 right-2 bg-red-600 text-white text-xs font-bold px-2 py-1 font-orbitron">-40%</div>
+                                <div class="h-32 bg-black/50 mb-3 flex items-center justify-center border border-red-900"><span class="text-red-500 font-orbitron">RG EXIA</span></div>
+                                <div class="text-white font-bold font-rajdhani">RG GUNDAM EXIA</div>
+                                <div class="flex justify-between items-end mt-2">
+                                    <span class="text-gray-400 line-through text-xs">¥2,750</span>
+                                    <span class="text-red-400 font-bold font-orbitron text-lg">¥1,650</span>
+                                </div>
+                                <button class="w-full mt-3 bg-red-600 hover:bg-red-500 text-white font-bold text-xs py-2 font-orbitron tracking-widest clip-path-polygon">
+                                    LIMIT BREAK (BUY)
+                                </button>
+                            </div>
+                            <div class="bg-red-900/20 border border-red-500/50 p-4 relative group/item cursor-pointer hover:bg-red-900/40 transition">
+                                <div class="absolute top-2 right-2 bg-red-600 text-white text-xs font-bold px-2 py-1 font-orbitron">-35%</div>
+                                <div class="h-32 bg-black/50 mb-3 flex items-center justify-center border border-red-900"><span class="text-red-500 font-orbitron">MG DYNAMES</span></div>
+                                <div class="text-white font-bold font-rajdhani">MG GUNDAM DYNAMES</div>
+                                <div class="flex justify-between items-end mt-2">
+                                    <span class="text-gray-400 line-through text-xs">¥4,950</span>
+                                    <span class="text-red-400 font-bold font-orbitron text-lg">¥3,200</span>
+                                </div>
+                                <div class="text-red-500 text-[10px] font-mono mt-1 text-center animate-pulse">ENERGY CRITICAL (LOW STOCK)</div>
+                                <button class="w-full mt-1 bg-red-600 hover:bg-red-500 text-white font-bold text-xs py-2 font-orbitron tracking-widest clip-path-polygon">
+                                    LIMIT BREAK (BUY)
+                                </button>
+                            </div>
+                            <!-- More items... -->
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-16">
+                    <!-- 2. RECRUITMENT KIT (Newbie) -->
+                    <div class="glass-panel border-2 border-gundamBlue bg-blueprint p-6 relative overflow-hidden">
+                        <div class="absolute top-0 left-0 bg-gundamBlue text-white px-4 py-1 font-orbitron font-bold text-sm clip-path-polygon">OPERATION V</div>
+                        <div class="mt-8 text-center">
+                            <h3 class="text-2xl font-bold text-white font-orbitron mb-2">RECRUITMENT KIT</h3>
+                            <p class="text-cyan-200 text-sm font-mono mb-6">Fully equip new recruits! HG RX-78-2 + GodHand Nipper + Panel Liner. Ready for immediate sortie.</p>
+                            
+                            <div class="flex justify-center items-center gap-4 mb-6 opacity-80">
+                                <div class="w-16 h-16 border border-cyan-500 flex items-center justify-center bg-cyan-900/30"><i class="fa-solid fa-robot text-2xl text-cyan-400"></i></div>
+                                <i class="fa-solid fa-plus text-white"></i>
+                                <div class="w-16 h-16 border border-cyan-500 flex items-center justify-center bg-cyan-900/30"><i class="fa-solid fa-scissors text-2xl text-cyan-400"></i></div>
+                                <i class="fa-solid fa-plus text-white"></i>
+                                <div class="w-16 h-16 border border-cyan-500 flex items-center justify-center bg-cyan-900/30"><i class="fa-solid fa-pen-nib text-2xl text-cyan-400"></i></div>
+                            </div>
+
+                            <button class="bg-gundamBlue hover:bg-blue-600 text-white font-bold py-3 px-8 font-orbitron tracking-widest clip-path-polygon border-b-4 border-blue-800 active:border-0 active:translate-y-1 transition-all">
+                                EQUIP NOW
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 3. SCRAP YARD (Clearance) -->
+                    <div class="glass-panel border-2 border-yellow-700 bg-warning-stripes p-6 relative">
+                        <div class="absolute inset-0 bg-black/80"></div> <!-- Darken stripes -->
+                        <div class="relative z-10">
+                            <div class="absolute top-0 right-0 border border-yellow-600 text-yellow-600 px-2 py-1 font-mono text-xs">CAUTION: DAMAGED</div>
+                            <h3 class="text-2xl font-bold text-gray-300 font-orbitron mb-2 mt-2"><i class="fa-solid fa-triangle-exclamation text-yellow-600 mr-2"></i>SCRAP YARD</h3>
+                            <p class="text-gray-400 text-sm font-mono mb-6">Boxes battle-damaged. Runners 100% intact. Ideal for builders who prioritize the soul over the armor.</p>
+                            
+                            <div class="bg-black/60 border border-gray-600 p-3 mb-2 flex justify-between items-center hover:border-yellow-600 cursor-pointer transition">
+                                <span class="text-gray-300 font-rajdhani font-bold">MG BARBATOS (Box Tear)</span>
+                                <span class="text-yellow-600 font-orbitron">¥3,500</span>
+                            </div>
+                            <div class="bg-black/60 border border-gray-600 p-3 mb-6 flex justify-between items-center hover:border-yellow-600 cursor-pointer transition">
+                                <span class="text-gray-300 font-rajdhani font-bold">PG UNLEASHED (Dent)</span>
+                                <span class="text-yellow-600 font-orbitron">¥24,000</span>
+                            </div>
+
+                            <button class="w-full bg-yellow-700 hover:bg-yellow-600 text-black font-bold py-3 font-orbitron tracking-widest clip-path-polygon">
+                                SALVAGE RESOURCES
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 4. PILOT RANKING (Loyalty) -->
+                <div class="glass-panel p-8 border-t-4 border-purple-500">
+                    <h2 class="font-orbitron text-2xl text-white mb-8 text-center">PILOT RANKING SYSTEM</h2>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                        <!-- Rank 1 -->
+                        <div class="bg-gray-800 border border-gray-600 p-4 text-center opacity-70">
+                            <div class="text-gray-400 text-xs font-mono mb-2">RANK 01</div>
+                            <div class="text-xl font-bold text-white font-orbitron mb-1">TRAINEE</div>
+                            <div class="text-[10px] text-gray-500">New Registration</div>
+                        </div>
+                        
+                        <!-- Rank 2 -->
+                        <div class="bg-gray-800 border border-gundamBlue p-4 text-center relative overflow-hidden">
+                            <div class="text-gundamBlue text-xs font-mono mb-2">RANK 02</div>
+                            <div class="text-xl font-bold text-white font-orbitron mb-1">ACE PILOT</div>
+                            <div class="text-[10px] text-gray-400">> 2,000,000 VND</div>
+                            <div class="mt-2 text-xs text-gundamBlue font-bold">FREE SHIPPING</div>
+                        </div>
+
+                        <!-- Rank 3 -->
+                        <div class="bg-gray-800 border border-gundamYellow p-4 text-center relative overflow-hidden">
+                            <div class="text-gundamYellow text-xs font-mono mb-2">RANK 03</div>
+                            <div class="text-xl font-bold text-white font-orbitron mb-1">COMMANDER</div>
+                            <div class="text-[10px] text-gray-400">> 5,000,000 VND</div>
+                            <div class="mt-2 text-xs text-gundamYellow font-bold">LIFETIME 5% OFF</div>
+                        </div>
+
+                        <!-- Rank 4 -->
+                        <div class="rank-newtype p-4 text-center relative overflow-hidden shadow-[0_0_15px_rgba(168,85,247,0.3)]">
+                            <div class="absolute top-0 right-0 bg-purple-500 text-white text-[9px] px-2 py-0.5">VIP</div>
+                            <div class="text-purple-400 text-xs font-mono mb-2">RANK 04</div>
+                            <div class="text-2xl font-bold text-white font-orbitron mb-1">NEWTYPE</div>
+                            <div class="text-[10px] text-gray-300">> 10,000,000 VND</div>
+                            <div class="mt-2 text-xs text-purple-300 font-bold">PRIORITY ACCESS + GIFTS</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            `;
+        }
+
+        function getContactTemplate() {
+            return `
+            <div class="w-full max-w-[1600px] mx-auto p-4 md:p-8">
+                <div class="flex flex-col lg:flex-row gap-6 h-full">
+                    
+                    <!-- LEFT: TACTICAL MAP (SOLAR SYSTEM RADAR) -->
+                    <div class="w-full lg:w-3/5 h-[60vh] lg:h-[80vh] glass-panel relative overflow-hidden border-2 border-neonGreen shadow-[0_0_20px_rgba(0,255,65,0.2)] bg-gray-900">
+                        <!-- Radar Sweep Effect -->
+                        <div class="absolute inset-0 rounded-full border border-neonGreen/10 w-[150%] h-[150%] -top-1/4 -left-1/4 animate-radar-sweep pointer-events-none" 
+                             style="background: conic-gradient(from 0deg, transparent 0deg, rgba(0, 255, 65, 0.1) 60deg, transparent 80deg);"></div>
+                        
+                        <!-- Grid Background -->
+                        <div class="absolute inset-0 tactical-grid opacity-20"></div>
+                        
+                        <!-- Solar System Content -->
+                        <div class="relative w-full h-full flex items-center justify-center">
+                            <svg viewBox="0 0 800 800" class="h-[90%] w-auto">
+                                <!-- Orbital Rings -->
+                                <circle cx="400" cy="400" r="100" fill="none" stroke="#2c52b3" stroke-width="1" stroke-opacity="0.3" /> <!-- Mercury -->
+                                <circle cx="400" cy="400" r="150" fill="none" stroke="#2c52b3" stroke-width="1" stroke-opacity="0.3" /> <!-- Venus -->
+                                <circle cx="400" cy="400" r="220" fill="none" stroke="#00ff41" stroke-width="1.5" stroke-opacity="0.5" /> <!-- Earth -->
+                                <circle cx="400" cy="400" r="300" fill="none" stroke="#fb2f38" stroke-width="1" stroke-opacity="0.3" /> <!-- Mars -->
+                                <circle cx="400" cy="400" r="380" fill="none" stroke="#2c52b3" stroke-width="1" stroke-dasharray="4 4" stroke-opacity="0.2" /> <!-- Jupiter -->
+
+                                <!-- Sun -->
+                                <circle cx="400" cy="400" r="40" fill="#fff867" class="animate-pulse">
+                                    <animate attributeName="r" values="40;42;40" dur="3s" repeatCount="indefinite" />
+                                </circle>
+                                <text x="385" y="405" fill="#000" font-family="Orbitron" font-size="10" font-weight="bold">SOL</text>
+
+                                <!-- Earth Sphere (Main Base) -->
+                                <g>
+                                    <animateTransform attributeName="transform" type="rotate" from="0 400 400" to="360 400 400" dur="60s" repeatCount="indefinite" />
+                                    <g transform="translate(400, 180)"> <!-- Position on r=220 orbit (400-220=180) -->
+                                        <!-- Earth -->
+                                        <circle cx="0" cy="0" r="12" fill="#2c52b3" stroke="#00ff41" stroke-width="2" />
+                                        <text x="-20" y="-20" fill="#00ff41" font-family="Orbitron" font-size="14" font-weight="bold">EARTH HQ</text>
+                                        
+                                        <!-- Luna (Moon) Orbiting Earth -->
+                                        <g>
+                                            <animateTransform attributeName="transform" type="rotate" from="0 0 0" to="360 0 0" dur="10s" repeatCount="indefinite" />
+                                            <circle cx="25" cy="0" r="4" fill="#aaa" />
+                                            <text x="30" y="5" fill="#aaa" font-family="Rajdhani" font-size="8">LUNA</text>
+                                        </g>
+
+                                        <!-- Side 7 Colony -->
+                                        <g transform="rotate(120)">
+                                            <rect x="30" y="-5" width="8" height="4" fill="#fff867" />
+                                            <text x="40" y="5" fill="#fff867" font-family="Rajdhani" font-size="8">SIDE 7</text>
+                                        </g>
+                                    </g>
+                                </g>
+
+                                <!-- Mars Outpost (Zeon Base?) -->
+                                <g>
+                                    <animateTransform attributeName="transform" type="rotate" from="45 400 400" to="405 400 400" dur="100s" repeatCount="indefinite" />
+                                    <g transform="translate(400, 100)"> <!-- Position on r=300 orbit -->
+                                        <circle cx="0" cy="0" r="10" fill="#fb2f38" />
+                                        <text x="15" y="5" fill="#fb2f38" font-family="Orbitron" font-size="12">MARS BASE</text>
+                                        
+                                        <!-- Mars Moons -->
+                                        <circle cx="-15" cy="5" r="2" fill="#555" />
+                                        <circle cx="15" cy="-5" r="2" fill="#555" />
+                                    </g>
+                                </g>
+
+                                <!-- Jupiter Energy Fleet -->
+                                <g>
+                                    <animateTransform attributeName="transform" type="rotate" from="180 400 400" to="540 400 400" dur="200s" repeatCount="indefinite" />
+                                    <g transform="translate(400, 20)"> <!-- Position on r=380 orbit -->
+                                        <circle cx="0" cy="0" r="25" fill="#d97706" opacity="0.8" />
+                                        <text x="-30" y="40" fill="#d97706" font-family="Orbitron" font-size="12">JUPITER FLEET</text>
+                                    </g>
+                                </g>
+
+                                <!-- Lagrange Point Outpost (Static relative to frame for visual balance) -->
+                                <g transform="translate(600, 600)">
+                                    <path d="M0,-10 L10,5 L-10,5 Z" fill="none" stroke="#fff867" stroke-width="2" class="animate-pulse" />
+                                    <text x="15" y="5" fill="#fff867" font-family="Orbitron" font-size="12">SIDE 3 (ZEON)</text>
+                                </g>
+
+                                <!-- Axis Lines -->
+                                <line x1="400" y1="0" x2="400" y2="800" stroke="#2c52b3" stroke-width="1" stroke-opacity="0.2" />
+                                <line x1="0" y1="400" x2="800" y2="400" stroke="#2c52b3" stroke-width="1" stroke-opacity="0.2" />
+                            </svg>
+                        </div>
+                        
+                        <!-- Overlay UI -->
+                        <div class="absolute top-4 left-4 bg-black/80 border border-neonGreen px-4 py-2 text-neonGreen font-mono text-xs">
+                            <div class="animate-pulse">SYSTEM: LONG RANGE SENSORS</div>
+                            <div>SECTOR: EARTH SPHERE</div>
+                            <div>STATUS: SCANNING...</div>
+                        </div>
+                    </div>
+
+                    <!-- RIGHT: COMMAND PANELS -->
+                    <div class="w-full lg:w-2/5 flex flex-col gap-6">
+                        
+                        <!-- Contact Info Panel -->
+                        <div class="glass-panel p-6 border-l-4 border-gundamYellow">
+                            <h3 class="font-orbitron text-xl text-white mb-4 border-b border-gray-700 pb-2">BASE INFORMATION</h3>
+                            <div class="space-y-4 font-mono text-sm">
+                                <div class="flex items-center gap-4 group">
+                                    <div class="w-10 h-10 bg-gray-800 flex items-center justify-center text-neonGreen border border-neonGreen group-hover:bg-neonGreen group-hover:text-black transition-colors">
+                                        <i class="fa-solid fa-location-crosshairs"></i>
+                                    </div>
+                                    <div>
+                                        <div class="text-gray-400 text-xs">BASE COORDINATES</div>
+                                        <div class="text-white">123 Gunpla St, Da Nang, Earth</div>
+                                    </div>
+                                </div>
+                                <div class="flex items-center gap-4 group">
+                                    <div class="w-10 h-10 bg-gray-800 flex items-center justify-center text-gundamRed border border-gundamRed group-hover:bg-gundamRed group-hover:text-white transition-colors animate-pulse">
+                                        <i class="fa-solid fa-headset"></i>
+                                    </div>
+                                    <div>
+                                        <div class="text-gray-400 text-xs">EMERGENCY FREQUENCY</div>
+                                        <div class="text-white text-lg font-bold tracking-widest">+84 905 XXX XXX</div>
+                                    </div>
+                                </div>
+                                <div class="flex items-center gap-4 group">
+                                    <div class="w-10 h-10 bg-gray-800 flex items-center justify-center text-gundamBlue border border-gundamBlue group-hover:bg-gundamBlue group-hover:text-white transition-colors">
+                                        <i class="fa-solid fa-tower-broadcast"></i>
+                                    </div>
+                                    <div>
+                                        <div class="text-gray-400 text-xs">DATA TRANSMISSION</div>
+                                        <div class="text-white">command@gunplalab.vn</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Social Uplinks -->
+                        <div class="flex justify-between gap-4">
+                            <a href="#" class="flex-1 aspect-square bg-gray-900 hex-btn flex flex-col items-center justify-center hover:bg-blue-600 group cursor-pointer border-2 border-gray-700 hover:border-white">
+                                <i class="fa-brands fa-facebook-f text-2xl text-white mb-1"></i>
+                                <span class="text-[10px] text-gray-400 group-hover:text-white">PILOTS</span>
+                            </a>
+                            <a href="#" class="flex-1 aspect-square bg-gray-900 hex-btn flex flex-col items-center justify-center hover:bg-pink-600 group cursor-pointer border-2 border-gray-700 hover:border-white">
+                                <i class="fa-brands fa-instagram text-2xl text-white mb-1"></i>
+                                <span class="text-[10px] text-gray-400 group-hover:text-white">GALLERY</span>
+                            </a>
+                            <a href="#" class="flex-1 aspect-square bg-gray-900 hex-btn flex flex-col items-center justify-center hover:bg-blue-400 group cursor-pointer border-2 border-gray-700 hover:border-white">
+                                <i class="fa-solid fa-comment-dots text-2xl text-white mb-1"></i>
+                                <span class="text-[10px] text-gray-400 group-hover:text-white">ZALO CMD</span>
+                            </a>
+                            <a href="#" class="flex-1 aspect-square bg-gray-900 hex-btn flex flex-col items-center justify-center hover:bg-red-600 group cursor-pointer border-2 border-gray-700 hover:border-white">
+                                <i class="fa-brands fa-pinterest text-2xl text-white mb-1"></i>
+                                <span class="text-[10px] text-gray-400 group-hover:text-white">BLUEPRINTS</span>
+                            </a>
+                        </div>
+
+                        <!-- Mission Form & Status -->
+                        <div class="flex flex-col md:flex-row gap-6 flex-grow">
+                            <!-- Form -->
+                            <div class="glass-panel p-6 flex-1 border-t-4 border-white">
+                                <h3 class="font-orbitron text-xl text-white mb-4">SUBMIT MISSION REQUEST</h3>
+                                <form onsubmit="event.preventDefault(); alert('Mission parameters received. Launching response unit.');" class="space-y-3">
+                                    <div>
+                                        <label class="text-xs text-gundamYellow font-mono">PILOT NAME (CODENAME)</label>
+                                        <input type="text" class="w-full bg-gray-900/50 border border-gray-600 text-white px-3 py-2 focus:outline-none focus:border-neonGreen font-mono text-sm" placeholder="e.g. Char Aznable">
+                                    </div>
+                                    <div>
+                                        <label class="text-xs text-gundamYellow font-mono">COMM FREQUENCY</label>
+                                        <input type="text" class="w-full bg-gray-900/50 border border-gray-600 text-white px-3 py-2 focus:outline-none focus:border-neonGreen font-mono text-sm" placeholder="Phone Number">
+                                    </div>
+                                    <div>
+                                        <label class="text-xs text-gundamYellow font-mono">REPORT DETAILS</label>
+                                        <textarea rows="2" class="w-full bg-gray-900/50 border border-gray-600 text-white px-3 py-2 focus:outline-none focus:border-neonGreen font-mono text-sm"></textarea>
+                                    </div>
+                                    <button class="w-full bg-gundamRed hover:bg-red-600 text-white font-bold py-3 font-orbitron tracking-widest clip-path-polygon border-b-4 border-red-800 active:border-0 active:translate-y-1 transition-all">
+                                        LAUNCH REQUEST
+                                    </button>
+                                </form>
+                            </div>
+
+                            <!-- Right Side of Right Col: Status & Bank -->
+                            <div class="flex flex-col gap-4 w-full md:w-1/3">
+                                <!-- Status -->
+                                <div class="glass-panel p-4 text-center border border-gray-700">
+                                    <div class="text-xs text-gray-400 mb-1">BASE STATUS</div>
+                                    <div class="text-neonGreen font-bold font-orbitron text-lg animate-pulse">OPERATIONAL</div>
+                                    <div class="text-xs text-gray-500 mt-1">0800 - 2200 HRS</div>
+                                </div>
+
+                                <!-- Bank QR -->
+                                <div class="glass-panel p-2 border-2 border-dashed border-gundamRed relative bg-stripes-warning">
+                                    <div class="absolute -top-3 left-1/2 transform -translate-x-1/2 bg-black px-2 text-[10px] text-gundamRed font-bold whitespace-nowrap">AUTHORIZED PERSONNEL ONLY</div>
+                                    <div class="bg-white p-2 w-full aspect-square flex items-center justify-center">
+                                        <i class="fa-solid fa-qrcode text-6xl text-black"></i>
+                                    </div>
+                                    <div class="text-center text-[10px] text-gundamRed font-bold mt-1">SECURE TRANSACTION</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            `;
+        }
+
+        function getServicesTemplate() {
+            return `
+            <div class="max-w-7xl mx-auto px-4 py-12">
+                <!-- Header -->
+                <div class="mb-12 border-b-2 border-gray-800 pb-6 flex flex-col md:flex-row justify-between items-end">
+                    <div>
+                        <div class="flex items-center gap-3 mb-2">
+                            <i class="fa-solid fa-screwdriver-wrench text-gundamYellow animate-pulse"></i>
+                            <span class="text-gundamYellow font-mono text-sm tracking-widest">FACILITIES // AUTHORIZED ACCESS</span>
+                        </div>
+                        <h1 class="font-orbitron text-4xl md:text-6xl font-bold text-white glowing-text">BASE <span class="text-gundamBlue">SERVICES</span></h1>
+                    </div>
+                </div>
+
+                <!-- 1. BASE CAMP (Workshop & Coffee) -->
+                <div class="mb-16 glass-panel border border-neonGreen/30 relative overflow-hidden group">
+                    <div class="absolute top-0 right-0 p-4 opacity-50"><i class="fa-solid fa-mug-hot text-6xl text-neonGreen"></i></div>
+                    <div class="grid md:grid-cols-2 gap-8 p-8 relative z-10">
+                        <div>
+                            <h2 class="font-orbitron text-3xl text-white mb-4">R&R SECTOR (PILOT LOUNGE)</h2>
+                            <p class="text-gray-300 font-rajdhani text-lg mb-6">"The world out there is too noisy. Return to Base Camp, turn off your phone, and find peace in every single cut."</p>
+                            <ul class="text-neonGreen font-mono text-sm space-y-2 mb-6">
+                                <li><i class="fa-solid fa-check mr-2"></i> Premium GodHand Nippers Rental</li>
+                                <li><i class="fa-solid fa-check mr-2"></i> Airbrush Booth Access</li>
+                                <li><i class="fa-solid fa-check mr-2"></i> Dedicated Building Stations</li>
+                                <li><i class="fa-solid fa-check mr-2"></i> Full Coffee Bar Menu</li>
+                            </ul>
+                            <div class="flex gap-4">
+                                <button class="px-6 py-2 border border-neonGreen text-neonGreen hover:bg-neonGreen hover:text-black transition font-orbitron font-bold">RESERVE SEAT</button>
+                                <button class="px-6 py-2 border border-gray-600 text-gray-400 hover:text-white transition font-orbitron">VIEW MENU</button>
+                            </div>
+                        </div>
+                        <div class="bg-gray-900 h-64 md:h-auto border border-gray-700 flex items-center justify-center relative overflow-hidden">
+                            <div class="absolute inset-0 bg-[url('https://placehold.co/600x400/111/333?text=WORKSHOP+VIEW')] bg-cover bg-center opacity-50"></div>
+                            <div class="bg-black/80 p-4 border border-neonGreen text-center">
+                                <div class="text-neonGreen text-2xl font-bold font-orbitron">OPEN DAILY</div>
+                                <div class="text-gray-400 text-sm font-mono">0800 - 2200 HRS</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. OPERATION: LEGACY (Father & Son) -->
+                <div class="mb-16 glass-panel border border-gundamBlue/30 relative overflow-hidden">
+                    <div class="bg-gradient-to-r from-gundamBlue/20 to-transparent p-1 absolute inset-0"></div>
+                    <div class="p-8 relative z-10">
+                        <div class="flex flex-col md:flex-row items-center gap-8">
+                            <div class="flex-1">
+                                <div class="inline-block bg-gundamBlue text-white px-3 py-1 text-xs font-bold mb-4 font-orbitron">FAMILY PACK</div>
+                                <h2 class="font-orbitron text-3xl text-white mb-4">GENERATION LINK PROTOCOL</h2>
+                                <p class="text-gray-300 font-rajdhani text-lg mb-6">"Pass on the passion. Build the next generation of Newtypes."</p>
+                                <p class="text-sm text-gray-400 mb-6">A curated combo pack designed for Commander & Cadet teams.</p>
+                                
+                                <div class="flex items-center gap-4 bg-black/40 p-4 border border-gray-700 mb-6">
+                                    <div class="text-center">
+                                        <div class="text-gundamBlue font-bold font-orbitron">COMMANDER</div>
+                                        <div class="text-xs text-gray-500">1x MG/RG Kit</div>
+                                    </div>
+                                    <div class="text-gray-600">+</div>
+                                    <div class="text-center">
+                                        <div class="text-gundamYellow font-bold font-orbitron">CADET</div>
+                                        <div class="text-xs text-gray-500">1x SD/Entry Grade</div>
+                                    </div>
+                                    <div class="text-gray-600">=</div>
+                                    <div class="text-center">
+                                        <div class="text-white font-bold font-orbitron">MEMORIES</div>
+                                        <div class="text-xs text-gray-500">Priceless</div>
+                                    </div>
+                                </div>
+                                <button class="px-8 py-3 bg-gundamBlue text-white font-bold font-orbitron hover:bg-blue-600 transition clip-path-polygon">INITIATE LINK</button>
+                            </div>
+                            <div class="w-full md:w-1/3 flex justify-center">
+                                <i class="fa-solid fa-people-arrows text-9xl text-gundamBlue opacity-50"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. SOUL PRESERVATION (Custom Service) -->
+                <div class="glass-panel border border-gundamRed/30 relative overflow-hidden">
+                    <div class="p-8 relative z-10">
+                        <div class="text-center mb-10">
+                            <h2 class="font-orbitron text-3xl text-white mb-2">UNIT CUSTOMIZATION HANGAR</h2>
+                            <p class="text-gundamRed font-mono text-sm">"Every scratch tells a story. We recreate the heroic moments."</p>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                            <!-- Service 1 -->
+                            <div class="bg-gray-900 p-6 border border-gray-700 hover:border-gundamRed transition group cursor-pointer">
+                                <div class="text-gundamRed text-3xl mb-4 group-hover:scale-110 transition-transform"><i class="fa-solid fa-paintbrush"></i></div>
+                                <h3 class="text-white font-bold font-orbitron mb-2">FULL PAINT</h3>
+                                <p class="text-gray-400 text-sm">Factory-fresh finish or custom color schemes. Airbrush precision.</p>
+                            </div>
+                            <!-- Service 2 -->
+                            <div class="bg-gray-900 p-6 border border-gray-700 hover:border-gundamRed transition group cursor-pointer">
+                                <div class="text-gundamRed text-3xl mb-4 group-hover:scale-110 transition-transform"><i class="fa-solid fa-explosion"></i></div>
+                                <h3 class="text-white font-bold font-orbitron mb-2">BATTLE DAMAGE</h3>
+                                <p class="text-gray-400 text-sm">Weathering, chipping, and scarring for realistic battlefield aesthetics.</p>
+                            </div>
+                            <!-- Service 3 -->
+                            <div class="bg-gray-900 p-6 border border-gray-700 hover:border-gundamRed transition group cursor-pointer">
+                                <div class="text-gundamRed text-3xl mb-4 group-hover:scale-110 transition-transform"><i class="fa-solid fa-gift"></i></div>
+                                <h3 class="text-white font-bold font-orbitron mb-2">GIFT BOXING</h3>
+                                <p class="text-gray-400 text-sm">Acrylic display case with engraved nameplate. The ultimate gift.</p>
+                            </div>
+                        </div>
+
+                        <div class="mt-10 text-center">
+                            <button class="px-8 py-3 border border-gundamRed text-gundamRed hover:bg-gundamRed hover:text-white transition font-orbitron font-bold">REQUEST COMMISSION</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            `;
+        }
+
+        // --- BLUEPRINT SLIDER LOGIC ---
+        function initBlueprintSlider() {
+            const slider = document.querySelector('.slider-control');
+            if(slider) updateSlider(50);
+        }
+
+        function updateSlider(val) {
+            const overlay = document.getElementById('blueprint-overlay');
+            const line = document.getElementById('slider-line');
+            if(overlay && line) {
+                overlay.style.width = val + "%";
+                line.style.left = val + "%";
+            }
+        }
+
+    </script>
+</body>
+</html>
